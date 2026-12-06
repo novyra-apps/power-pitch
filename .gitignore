@@ -1,0 +1,7 @@
+out/
+*.apk
+*.idsig
+*.zip
+*.keystore
+src_v01/
+parts/
