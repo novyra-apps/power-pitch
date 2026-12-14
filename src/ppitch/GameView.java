@@ -167,7 +167,7 @@ public class GameView extends View {
         pill("الإعدادات", gx0 + pw2 + pg2, py0, pw2, ph2, 0xFF2A3A52, 8, go(S_SETTINGS), 0);
         final int left = adsLeft();
         pill(left > 0 ? "إعلان +50" : "انتهى", gx0 + 2 * (pw2 + pg2), py0, pw2, ph2, left > 0 ? 0xFFB0185E : 0xFF3A3F4A, 9, new Runnable() { public void run() { click(new Runnable() { public void run() { if (adsLeft() > 0) { meta.kv.put("adDay", Meta.today()); meta.kv.put("adCnt", meta.kv.get("adCnt", 0) + 1); meta.kv.commit(); adTimer = 3f; } } }); } }, 0);
-        text("v0.19  ·  Novyra", W / 2, H * 0.945f, H * 0.021f, 0x66FFFFFF, Paint.Align.CENTER);
+        text("v0.20  ·  Novyra", W / 2, H * 0.945f, H * 0.021f, 0x66FFFFFF, Paint.Align.CENTER);
     }
     void tile(String label, float x, float y, float w, float h, int col, int ic, Runnable a, int badge) {
         rf.set(x, y, x + w, y + h); p.setShader(null); p.setColor(col); c.drawRoundRect(rf, h * 0.24f, h * 0.24f, p);
@@ -301,38 +301,59 @@ public class GameView extends View {
         String nm = you ? meta.teamName() : (ladderIdx >= 0 ? Meta.LADDER[ladderIdx].name.replace(" (زعيم)", "") : "؟");
         text(nm, x + w - h * 0.2f, y + h * 0.64f, fit(nm, w - h * 1.1f, h * 0.4f), alive ? 0xFFFFFFFF : 0xFF8A93A3, Paint.Align.RIGHT);
     }
+    void cupPair(float x, float yc, float bw, float bh, int top, boolean topYou, boolean topAlive, boolean topHl,
+                 int bot, boolean botYou, boolean botAlive, boolean botHl) {
+        float y1 = yc - bh - H * 0.004f, y2 = yc + H * 0.004f;
+        teamBox(x, y1, bw, bh, top, topYou, topAlive, topHl);
+        teamBox(x, y2, bw, bh, bot, botYou, botAlive, botHl);
+    }
+    void cupLink(float x1, float yc1, float x2, float yc2) {
+        p.setShader(null); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4f); p.setColor(0x884A6690);
+        float xm = (x1 + x2) / 2f;
+        c.drawLine(x1, yc1, xm, yc1, p); c.drawLine(x1, yc2, xm, yc2, p); c.drawLine(xm, yc1, xm, yc2, p); c.drawLine(xm, yc2, x2, yc2, p);
+        p.setStyle(Paint.Style.FILL);
+    }
     void drawCup() {
         bg(); header("كأس القوى");
         int st = meta.cupStage();
         if (st < 0) {
-            text("بطولة خروج المغلوب: 8 فرق", W / 2, H * 0.34f, H * 0.065f, 0xFFFFFFFF, Paint.Align.CENTER);
-            text("ربع النهائي، نصف النهائي، ثم النهائي", W / 2, H * 0.44f, H * 0.045f, 0xFFB0BEC5, Paint.Align.CENTER);
-            text("الجوائز: عملات وكؤوس، وصندوق ذهبي لمن يفوز بالنهائي", W / 2, H * 0.52f, H * 0.04f, 0xFFFFE082, Paint.Align.CENTER);
-            if (meta.kv.get("cups", 0) > 0) text("كؤوس فزت بها: " + meta.kv.get("cups", 0), W / 2, H * 0.6f, H * 0.045f, 0xFF81C784, Paint.Align.CENTER);
-            button("ابدأ الكأس", W * 0.3f, H * 0.7f, W * 0.4f, H * 0.14f, 0xFF1EB85F, new Runnable() { public void run() { click(new Runnable() { public void run() { meta.cupStart(); } }); } });
+            float x = W * 0.06f, w = W * 0.88f;
+            card(x, H * 0.20f, w, H * 0.34f, CARD);
+            line("بطولة خروج المغلوب · 8 فرق", W / 2, H * 0.27f, w * 0.86f, H * 0.032f, 0xFFFFFFFF, Paint.Align.CENTER);
+            line("ربع النهائي، نصف النهائي، ثم النهائي", W / 2, H * 0.33f, w * 0.86f, H * 0.026f, MUTED, Paint.Align.CENTER);
+            line("الفائز بالنهائي يحصل على كأس وصندوق ذهبي", W / 2, H * 0.39f, w * 0.86f, H * 0.026f, 0xFFFFD54F, Paint.Align.CENTER);
+            int cups = meta.kv.get("cups", 0);
+            line(cups > 0 ? "كؤوس فزت بها: " + cups : "لم تفز بكأس بعد", W / 2, H * 0.46f, w * 0.86f, H * 0.026f, cups > 0 ? 0xFF81C784 : MUTED, Paint.Align.CENTER);
+            button("ابدأ الكأس", W * 0.22f, H * 0.62f, W * 0.56f, H * 0.095f, GREEN, new Runnable() { public void run() { click(new Runnable() { public void run() { meta.cupStart(); } }); } });
             return;
         }
         int[] b = meta.cupBracket();
-        float bw = W * 0.26f, bh = H * 0.068f;
-        float cx0 = W * 0.04f, cx1 = W * 0.37f, cx2 = W * 0.70f;
-        String[] rn = Meta.CUP_ROUNDS; for (int k = 0; k < 3; k++) text(rn[k], (k == 0 ? cx0 : k == 1 ? cx1 : cx2) + bw / 2, H * 0.19f, H * 0.04f, st == k ? 0xFFFFD54F : 0xFF90A4AE, Paint.Align.CENTER);
-        // quarter finals
+        float bw = W * 0.27f, bh = H * 0.060f;
+        float cx0 = W * 0.045f, cx1 = W * 0.365f, cx2 = W * 0.685f;
+        String[] rn = Meta.CUP_ROUNDS;
+        float[] cxs = {cx0, cx1, cx2};
+        for (int k = 0; k < 3; k++) line(rn[k], cxs[k] + bw / 2f, H * 0.185f, bw * 0.95f, H * 0.026f, st == k ? 0xFFFFD54F : MUTED, Paint.Align.CENTER);
         int[][] qf = {{-2, b[0]}, {b[1], b[2]}, {b[3], b[4]}, {b[5], b[6]}};
-        for (int k = 0; k < 4; k++) { float y = H * 0.21f + k * H * 0.16f;
-            for (int s2 = 0; s2 < 2; s2++) { int id = qf[k][s2]; boolean you = id == -2; boolean alive = !(st > 0) || (you ? st <= 3 : true);
-                boolean yourRound = st == 0 && k == 0; teamBox(cx0, y + s2 * (bh + H * 0.01f), bw, bh, you ? -1 : id, you, true, yourRound); } }
-        // semi finals: you (alive) vs w1 ; w2 vs w3
-        boolean youAlive = st != 4 || false; boolean youInSemi = st >= 1 && st != 4; boolean lostQF = st == 4 && !(meta.kv.get("cupLost", 0) > 0);
+        float[] qc = new float[4];
+        for (int k = 0; k < 4; k++) {
+            float yc = H * 0.29f + k * H * 0.165f; qc[k] = yc;
+            boolean yourRound = st == 0 && k == 0;
+            cupPair(cx0, yc, bw, bh, qf[k][0], qf[k][0] == -2, true, yourRound, qf[k][1], false, true, yourRound);
+        }
         int semiOpp = Math.min(b[7], meta.ladderOpen() + 2), finOpp = Math.min(b[10], meta.ladderOpen() + 3);
-        float ys1 = H * 0.29f, ys2 = H * 0.29f + H * 0.32f;
-        teamBox(cx1, ys1, bw, bh, -1, true, st >= 1 && st != 4, st == 1); teamBox(cx1, ys1 + bh + H * 0.01f, bw, bh, st >= 1 ? semiOpp : b[7], false, true, st == 1);
-        teamBox(cx1, ys2, bw, bh, b[8], false, true, false); teamBox(cx1, ys2 + bh + H * 0.01f, bw, bh, b[9], false, true, false);
-        float yf = H * 0.45f;
-        teamBox(cx2, yf, bw, bh, -1, true, st >= 2 && st != 4, st == 2); teamBox(cx2, yf + bh + H * 0.01f, bw, bh, st >= 2 ? finOpp : b[10], false, st >= 2, st == 2);
-        float by2 = H * 0.92f;
-        if (st <= 2) button("العب " + Meta.CUP_ROUNDS[st] + " ضد " + Meta.LADDER[meta.cupOpp()].name.replace(" (زعيم)", ""), W * 0.25f, H * 0.87f, W * 0.5f, H * 0.1f, 0xFF1EB85F, new Runnable() { public void run() { click(new Runnable() { public void run() { startCupMatch(); } }); } });
-        else { text(st == 3 ? "أنت بطل الكأس!" : "خرجت من الكأس", W / 2, H * 0.935f, H * 0.065f, st == 3 ? 0xFFFFD54F : 0xFFFF8A80, Paint.Align.CENTER);
-            button("كأس جديد", W * 0.76f, H * 0.89f, W * 0.2f, H * 0.09f, 0xFF2E7BE8, new Runnable() { public void run() { click(new Runnable() { public void run() { meta.cupStart(); } }); } }); }
+        float s1 = (qc[0] + qc[1]) / 2f, s2 = (qc[2] + qc[3]) / 2f;
+        cupLink(cx0 + bw, qc[0], cx1, s1); cupLink(cx0 + bw, qc[1], cx1, s1);
+        cupLink(cx0 + bw, qc[2], cx1, s2); cupLink(cx0 + bw, qc[3], cx1, s2);
+        cupPair(cx1, s1, bw, bh, -1, true, st >= 1 && st != 4, st == 1, st >= 1 ? semiOpp : b[7], false, true, st == 1);
+        cupPair(cx1, s2, bw, bh, b[8], false, true, false, b[9], false, true, false);
+        float yf = (s1 + s2) / 2f;
+        cupLink(cx1 + bw, s1, cx2, yf); cupLink(cx1 + bw, s2, cx2, yf);
+        cupPair(cx2, yf, bw, bh, -1, true, st >= 2 && st != 4, st == 2, st >= 2 ? finOpp : b[10], false, st >= 2, st == 2);
+        if (st <= 2) button("العب " + Meta.CUP_ROUNDS[st], W * 0.20f, H * 0.872f, W * 0.60f, H * 0.080f, GREEN, new Runnable() { public void run() { click(new Runnable() { public void run() { startCupMatch(); } }); } });
+        else {
+            line(st == 3 ? "أنت بطل الكأس!" : "خرجت من الكأس", W / 2, H * 0.895f, W * 0.8f, H * 0.040f, st == 3 ? 0xFFFFD54F : 0xFFFF8A80, Paint.Align.CENTER);
+            button("كأس جديد", W * 0.28f, H * 0.910f, W * 0.44f, H * 0.075f, 0xFF2E7BE8, new Runnable() { public void run() { click(new Runnable() { public void run() { meta.cupStart(); } }); } });
+        }
     }
     void startCupMatch() { mode = 2; oppIdx = meta.cupOpp(); Sim s = meta.buildMatch(oppIdx, System.nanoTime()); if (!meta.tutorialDone()) { pendingSim = s; screen = S_TUT; } else beginMatch(s); }
 
