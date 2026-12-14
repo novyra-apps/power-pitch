@@ -49,12 +49,14 @@ public class GameView extends View {
     void buzz(int ms) { try { if (meta.vib() && vib != null) vib.vibrate(ms); } catch (Throwable e) {} }
 
     // ---------------- drawing helpers ----------------
-    static final int INK = 0xF00A1526, CARD = 0xF2132138, EDGE = 0x33FFFFFF, MUTED = 0xFF93A4BC;
-    static final int GREEN = 0xFF16A34A, GREEN_HI = 0xFF22C55E, GOLD = 0xFFF5B301, BLUE = 0xFF2E7BE8, ORANGE = 0xFFE2622B, PURPLE = 0xFF7C4DD1, RED = 0xFFDC2626;
+    static final int INK = 0xFF0A0F17, CARD = 0xF2131B27, CARD2 = 0xFF1A2433, EDGE = 0x1FFFFFFF, MUTED = 0xFF8794A6, TEXT = 0xFFF3F7FB;
+    static final int ACCENT = 0xFF2FE07A, ACCENT_SOFT = 0x2E2FE07A, DANGER = 0xFFFF6B5A, COIN = 0xFFE8B44A;
+    static final int GREEN = ACCENT, GREEN_HI = ACCENT, GOLD = ACCENT, BLUE = ACCENT, ORANGE = ACCENT, PURPLE = ACCENT, RED = DANGER;
+    static final float RAD = 22f;
     void card(float x, float y, float w, float h) { card(x, y, w, h, CARD); }
     void card(float x, float y, float w, float h, int col) {
-        rf.set(x, y, x + w, y + h); p.setShader(null); p.setColor(col); c.drawRoundRect(rf, Math.min(w, h) * 0.14f, Math.min(w, h) * 0.14f, p);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(2f, H * 0.0012f)); p.setColor(EDGE); c.drawRoundRect(rf, Math.min(w, h) * 0.14f, Math.min(w, h) * 0.14f, p); p.setStyle(Paint.Style.FILL);
+        rf.set(x, y, x + w, y + h); p.setShader(null); p.setColor(col); c.drawRoundRect(rf, RAD, RAD, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(2f, H * 0.0011f)); p.setColor(EDGE); c.drawRoundRect(rf, RAD, RAD, p); p.setStyle(Paint.Style.FILL);
     }
     /** One line of text, shrunk to fit maxW so it can never spill out of its box. */
     void line(String t2, float x, float y, float maxW, float size, int col, Paint.Align al) {
@@ -65,38 +67,40 @@ public class GameView extends View {
     Canvas c;
     float fit(String s, float maxW, float size) { tp.setTextSize(size); float w = tp.measureText(s); return w > maxW ? size * maxW / w : size; }
     void button(String label, float x, float y, float w, float h, int col, Runnable a) {
-        float r = Math.min(w, h) * 0.30f;
+        float r = Math.min(RAD, h * 0.34f);
         rf.set(x, y, x + w, y + h);
         p.setShader(null); p.setColor(col); c.drawRoundRect(rf, r, r, p);
-        p.setColor(0x33FFFFFF); c.drawRoundRect(new RectF(x + w * 0.02f, y + h * 0.06f, x + w * 0.98f, y + h * 0.46f), r, r, p);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(2f, h * 0.03f)); p.setColor(0x40FFFFFF); c.drawRoundRect(rf, r, r, p); p.setStyle(Paint.Style.FILL);
-        if (label.length() > 0) line(label, x + w / 2, y + h / 2 + h * 0.14f, w * 0.84f, h * 0.40f, 0xFFFFFFFF, Paint.Align.CENTER);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(2f, h * 0.022f)); p.setColor(EDGE); c.drawRoundRect(rf, r, r, p); p.setStyle(Paint.Style.FILL);
+        int tcol = (col == ACCENT) ? 0xFF06140C : 0xFFFFFFFF;
+        if (label.length() > 0) line(label, x + w / 2, y + h / 2 + h * 0.17f, w * 0.84f, h * 0.42f, tcol, Paint.Align.CENTER);
         btns.add(new Btn(new RectF(x, y, x + w, y + h), a));
     }
     int lighten(int col, float f) { int r = Math.min(255, (int) (((col >> 16) & 255) * f)), g = Math.min(255, (int) (((col >> 8) & 255) * f)), b = Math.min(255, (int) ((col & 255) * f)); return 0xFF000000 | r << 16 | g << 8 | b; }
     int dark(int col, float f) { return 0xFF000000 | ((int) (((col >> 16) & 255) * f) << 16) | ((int) (((col >> 8) & 255) * f) << 8) | (int) ((col & 255) * f); }
     void panel(float x, float y, float w, float h, int col) { rf.set(x, y, x + w, y + h); p.setShader(null); p.setColor(col); c.drawRoundRect(rf, h * 0.12f, h * 0.12f, p); }
     void bg() {
-        p.setShader(new LinearGradient(0, 0, 0, H, 0xFF0A1526, 0xFF0F2A33, Shader.TileMode.CLAMP)); p.setColor(0xFFFFFFFF); c.drawRect(0, 0, W, H, p); p.setShader(null);
-        p.setColor(0x0CFFFFFF); for (int i = 0; i < 6; i++) { float x = (i * 0.21f * W + anim * 6) % (W + 120) - 60; c.drawCircle(x, H * (0.14f + 0.13f * i), H * 0.10f, p); }
+        p.setShader(new LinearGradient(0, 0, 0, H, 0xFF0A0F17, 0xFF0D141E, Shader.TileMode.CLAMP)); p.setColor(0xFFFFFFFF); c.drawRect(0, 0, W, H, p); p.setShader(null);
     }
     void header(String title) {
         float bh = H * 0.062f, by = H * 0.028f, bcx = W * 0.045f + bh * 0.5f, bcy = by + bh * 0.5f;
-        p.setShader(null); p.setColor(0x33FFFFFF); c.drawCircle(bcx, bcy, bh * 0.5f, p);
+        p.setShader(null); p.setColor(CARD); c.drawCircle(bcx, bcy, bh * 0.5f, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(2f, H * 0.0016f)); p.setColor(EDGE); c.drawCircle(bcx, bcy, bh * 0.5f, p); p.setStyle(Paint.Style.FILL);
         path.reset(); path.moveTo(bcx + bh * 0.12f, bcy - bh * 0.17f); path.lineTo(bcx - bh * 0.10f, bcy); path.lineTo(bcx + bh * 0.12f, bcy + bh * 0.17f); path.close();
-        p.setColor(0xFFFFFFFF); c.drawPath(path, p);
+        p.setColor(TEXT); c.drawPath(path, p);
         btns.add(new Btn(new RectF(W * 0.045f, by, W * 0.045f + bh * 1.4f, by + bh), new Runnable() { public void run() { click(new Runnable() { public void run() { screen = S_MENU; } }); } }));
-        line(title, W * 0.045f + bh * 1.55f, H * 0.075f, W * 0.34f, H * 0.031f, 0xFFFFFFFF, Paint.Align.LEFT);
+        line(title, W * 0.045f + bh * 1.55f, H * 0.075f, W * 0.34f, H * 0.031f, TEXT, Paint.Align.LEFT);
         currency();
     }
     void currency() {
         float pw = W * 0.36f, ph = H * 0.058f, px = W - W * 0.045f - pw, py = H * 0.030f;
-        rf.set(px, py, px + pw, py + ph); p.setShader(null); p.setColor(0x33FFFFFF); c.drawRoundRect(rf, ph * 0.5f, ph * 0.5f, p);
-        p.setColor(GOLD); c.drawCircle(px + ph * 0.40f, py + ph * 0.5f, ph * 0.23f, p);
-        p.setColor(0xFF7A4A00); c.drawCircle(px + ph * 0.40f, py + ph * 0.5f, ph * 0.11f, p);
-        line(String.valueOf(meta.coins()), px + pw * 0.22f, py + ph * 0.66f, pw * 0.30f, ph * 0.44f, 0xFFFFE082, Paint.Align.LEFT);
-        icon(5, px + pw * 0.66f, py + ph * 0.5f, ph * 0.20f, 0xFFB3E5FC);
-        line(String.valueOf(meta.trophies()), px + pw * 0.95f, py + ph * 0.66f, pw * 0.24f, ph * 0.44f, 0xFFB3E5FC, Paint.Align.RIGHT);
+        rf.set(px, py, px + pw, py + ph); p.setShader(null); p.setColor(CARD); c.drawRoundRect(rf, ph * 0.5f, ph * 0.5f, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(2f, H * 0.0016f)); p.setColor(EDGE); c.drawRoundRect(rf, ph * 0.5f, ph * 0.5f, p); p.setStyle(Paint.Style.FILL);
+        p.setColor(COIN); c.drawCircle(px + ph * 0.42f, py + ph * 0.5f, ph * 0.24f, p);
+        p.setColor(0x66A87A16); c.drawCircle(px + ph * 0.42f, py + ph * 0.5f, ph * 0.10f, p);
+        line(String.valueOf(meta.coins()), px + pw * 0.23f, py + ph * 0.66f, pw * 0.26f, ph * 0.46f, TEXT, Paint.Align.LEFT);
+        p.setColor(0x22FFFFFF); c.drawRect(px + pw * 0.52f, py + ph * 0.24f, px + pw * 0.525f, py + ph * 0.76f, p);
+        icon(5, px + pw * 0.65f, py + ph * 0.5f, ph * 0.21f, MUTED);
+        line(String.valueOf(meta.trophies()), px + pw * 0.95f, py + ph * 0.66f, pw * 0.24f, ph * 0.46f, TEXT, Paint.Align.RIGHT);
     }
     @Override protected void onDraw(Canvas canvas) {
         c = canvas; W = getWidth(); H = getHeight();
@@ -125,59 +129,65 @@ public class GameView extends View {
     }
     void drawMenu() {
         menuWorld(1f / 60f);
-        p.setShader(new LinearGradient(0, 0, 0, H * 0.26f, 0xF0071224, 0x00071224, Shader.TileMode.CLAMP)); p.setColor(0xFFFFFFFF); c.drawRect(0, 0, W, H * 0.26f, p);
-        p.setShader(new LinearGradient(0, H * 0.58f, 0, H, 0x00071224, 0xFA071224, Shader.TileMode.CLAMP)); c.drawRect(0, H * 0.58f, W, H, p); p.setShader(null);
-        float th = H * 0.062f, ty = H * 0.026f, tw2 = W * 0.40f;
-        rf.set(W * 0.045f, ty, W * 0.045f + tw2, ty + th); p.setColor(0xCC0E1B2E); c.drawRoundRect(rf, th * 0.5f, th * 0.5f, p);
-        crest(W * 0.045f + th * 0.55f, ty + th * 0.5f, th * 0.34f, meta.crest(), Meta.KIT_COLOR[meta.kit()]);
-        line(meta.teamName(), W * 0.045f + th * 1.05f, ty + th * 0.66f, tw2 - th * 1.2f, th * 0.46f, 0xFFFFFFFF, Paint.Align.LEFT);
+        p.setShader(null); p.setColor(0xD80A0F17); c.drawRect(0, 0, W, H, p);
+        p.setShader(new LinearGradient(0, 0, 0, H * 0.40f, 0xF00A0F17, 0x000A0F17, Shader.TileMode.CLAMP)); p.setColor(0xFFFFFFFF); c.drawRect(0, 0, W, H * 0.40f, p);
+        p.setShader(new LinearGradient(0, H * 0.36f, 0, H, 0x000A0F17, 0xFC0A0F17, Shader.TileMode.CLAMP)); c.drawRect(0, H * 0.36f, W, H, p); p.setShader(null);
+        float M = W * 0.045f, CW = W - 2 * M;
+        // top bar: profile chip + currency
+        float th = H * 0.058f, ty = H * 0.026f;
+        rf.set(M, ty, M + CW * 0.46f, ty + th); p.setColor(CARD); c.drawRoundRect(rf, th * 0.5f, th * 0.5f, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(2f, H * 0.0016f)); p.setColor(EDGE); c.drawRoundRect(rf, th * 0.5f, th * 0.5f, p); p.setStyle(Paint.Style.FILL);
+        crest(M + th * 0.55f, ty + th * 0.5f, th * 0.32f, meta.crest(), Meta.KIT_COLOR[meta.kit()]);
+        line(meta.teamName(), M + th * 1.05f, ty + th * 0.66f, CW * 0.46f - th * 1.3f, th * 0.44f, TEXT, Paint.Align.LEFT);
         currency();
-        float pulse = 1f + 0.012f * (float) Math.sin(anim * 2.2f);
-        c.save(); c.scale(pulse, pulse, W / 2, H * 0.135f);
-        tp.setTextSize(H * 0.062f); tp.setTextAlign(Paint.Align.CENTER); tp.setColor(0xFF000000); tp.setShader(null);
-        c.drawText("ملعب القوى", W / 2 + 3, H * 0.142f + 5, tp);
-        tp.setShader(new LinearGradient(0, H * 0.09f, 0, H * 0.16f, 0xFFFFF3B0, 0xFFF59E0B, Shader.TileMode.CLAMP));
-        c.drawText("ملعب القوى", W / 2, H * 0.142f, tp); tp.setShader(null); c.restore();
-        text("كرة قدم · قدرات · بطولات", W / 2, H * 0.185f, H * 0.024f, 0xB3E0F2F1, Paint.Align.CENTER);
+        // hero: next match
+        float hx = M, hy = H * 0.108f, hw = CW, hh = H * 0.264f;
+        card(hx, hy, hw, hh);
+        line("المباراة القادمة", hx + hw - W * 0.03f, hy + H * 0.040f, hw * 0.6f, H * 0.021f, MUTED, Paint.Align.RIGHT);
         final int nxt = Math.min(meta.ladderOpen(), Meta.LADDER.length - 1); Meta.Opp op = Meta.LADDER[nxt];
-        float cx = W * 0.045f, cy0 = H * 0.212f, cw2 = W * 0.91f, ch2 = H * 0.325f;
-        card(cx, cy0, cw2, ch2);
-        text("المباراة التالية", cx + cw2 / 2, cy0 + H * 0.042f, H * 0.024f, MUTED, Paint.Align.CENTER);
-        float crestY = cy0 + ch2 * 0.33f, cr = H * 0.048f;
-        crest(cx + cw2 * 0.20f, crestY, cr, meta.crest(), Meta.KIT_COLOR[meta.kit()]);
-        crest(cx + cw2 * 0.80f, crestY, cr, nxt % 6, op.color);
-        text("VS", cx + cw2 / 2, crestY + H * 0.014f, H * 0.042f, GOLD, Paint.Align.CENTER);
-        line("أنت", cx + cw2 * 0.20f, crestY + cr + H * 0.030f, cw2 * 0.26f, H * 0.026f, 0xFFFFFFFF, Paint.Align.CENTER);
-        String onm = op.name.replace(" (زعيم)", "");
-        line(onm, cx + cw2 * 0.80f, crestY + cr + H * 0.030f, cw2 * 0.30f, H * 0.026f, 0xFFFFFFFF, Paint.Align.CENTER);
-        float prog = (nxt + 1f) / Meta.LADDER.length, pby = cy0 + ch2 * 0.635f, pbw = cw2 * 0.72f, pbx = cx + (cw2 - pbw) / 2;
-        rf.set(pbx, pby, pbx + pbw, pby + H * 0.014f); p.setColor(0x33FFFFFF); c.drawRoundRect(rf, H * 0.007f, H * 0.007f, p);
-        rf.set(pbx, pby, pbx + pbw * prog, pby + H * 0.014f); p.setColor(GOLD); c.drawRoundRect(rf, H * 0.007f, H * 0.007f, p);
-        text("المرحلة " + (nxt + 1) + " من " + Meta.LADDER.length, cx + cw2 / 2, pby + H * 0.038f, H * 0.023f, MUTED, Paint.Align.CENTER);
-        button("العب الآن", cx + cw2 * 0.10f, cy0 + ch2 * 0.79f, cw2 * 0.80f, H * 0.060f, GREEN, new Runnable() { public void run() { click(new Runnable() { public void run() { startMatch(nxt); } }); } });
-        icon(6, cx + cw2 * 0.10f + H * 0.040f, cy0 + ch2 * 0.79f + H * 0.030f, H * 0.018f, 0xFFFFFFFF);
-        float gw = W * 0.44f, gh = H * 0.105f, gg = W * 0.03f, gx0 = W * 0.045f, gy0 = H * 0.555f;
-        tile("الكأس", gx0, gy0, gw, gh, GOLD, 1, go(S_CUP), 0);
-        tile("المسيرة", gx0 + gw + gg, gy0, gw, gh, BLUE, 2, go(S_LADDER), 0);
-        tile("التحديات", gx0, gy0 + gh + H * 0.016f, gw, gh, ORANGE, 3, go(S_CHALS), 0);
-        tile("الفريق", gx0 + gw + gg, gy0 + gh + H * 0.016f, gw, gh, PURPLE, 4, go(S_SQUAD), 0);
+        float cr = H * 0.040f, crestY = hy + H * 0.105f;
+        crest(hx + hw * 0.22f, crestY, cr, meta.crest(), Meta.KIT_COLOR[meta.kit()]);
+        crest(hx + hw * 0.78f, crestY, cr, nxt % 6, op.color);
+        line("أنت", hx + hw * 0.22f, crestY + cr + H * 0.028f, hw * 0.30f, H * 0.023f, TEXT, Paint.Align.CENTER);
+        line(op.name.replace(" (زعيم)", ""), hx + hw * 0.78f, crestY + cr + H * 0.028f, hw * 0.34f, H * 0.023f, TEXT, Paint.Align.CENTER);
+        text("VS", hx + hw / 2f, crestY + H * 0.010f, H * 0.028f, MUTED, Paint.Align.CENTER);
+        float prog = (nxt + 1f) / Meta.LADDER.length, pby = hy + H * 0.185f, pbw = hw - W * 0.06f, pbx = hx + W * 0.03f;
+        rf.set(pbx, pby, pbx + pbw, pby + H * 0.008f); p.setColor(0x22FFFFFF); c.drawRoundRect(rf, H * 0.004f, H * 0.004f, p);
+        rf.set(pbx, pby, pbx + pbw * prog, pby + H * 0.008f); p.setColor(ACCENT); c.drawRoundRect(rf, H * 0.004f, H * 0.004f, p);
+        line("المرحلة " + (nxt + 1) + " من " + Meta.LADDER.length, hx + hw - W * 0.03f, hy + H * 0.228f, hw * 0.5f, H * 0.019f, MUTED, Paint.Align.RIGHT);
+        // primary action, one shape for the whole app
+        button("العب", M, H * 0.392f, CW, H * 0.070f, ACCENT, new Runnable() { public void run() { click(new Runnable() { public void run() { startMatch(nxt); } }); } });
+        // mode grid 2x2: identical tiles, one surface, one icon weight
+        float gw = (CW - W * 0.03f) / 2f, gh = H * 0.155f, gy0 = H * 0.495f, gx1 = M + gw + W * 0.03f;
+        tile("الكأس", M, gy0, gw, gh, CARD, 1, go(S_CUP), 0);
+        tile("المسيرة", gx1, gy0, gw, gh, CARD, 2, go(S_LADDER), 0);
+        tile("التحديات", M, gy0 + gh + H * 0.02f, gw, gh, CARD, 3, go(S_CHALS), 0);
+        tile("الفريق", gx1, gy0 + gh + H * 0.02f, gw, gh, CARD, 4, go(S_SQUAD), 0);
+        // bottom navigation bar
+        float nbY = H * 0.858f, nbH = H * 0.088f;
+        rf.set(M, nbY, M + CW, nbY + nbH); p.setColor(CARD); c.drawRoundRect(rf, RAD, RAD, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(2f, H * 0.0016f)); p.setColor(EDGE); c.drawRoundRect(rf, RAD, RAD, p); p.setStyle(Paint.Style.FILL);
         int open = 0; for (int i = 0; i < 3; i++) if (meta.missionDone(i) && !meta.missionClaimed(i)) open++;
-        float pw2 = W * 0.29f, ph2 = H * 0.072f, pg2 = W * 0.02f, py0 = H * 0.800f;
-        pill("المهام", gx0, py0, pw2, ph2, 0xFF2A3A52, 7, new Runnable() { public void run() { click(new Runnable() { public void run() { meta.ensureDay(Meta.today()); screen = S_MISSIONS; } }); } }, open);
-        pill("الإعدادات", gx0 + pw2 + pg2, py0, pw2, ph2, 0xFF2A3A52, 8, go(S_SETTINGS), 0);
         final int left = adsLeft();
-        pill(left > 0 ? "إعلان +50" : "انتهى", gx0 + 2 * (pw2 + pg2), py0, pw2, ph2, left > 0 ? 0xFFB0185E : 0xFF3A3F4A, 9, new Runnable() { public void run() { click(new Runnable() { public void run() { if (adsLeft() > 0) { meta.kv.put("adDay", Meta.today()); meta.kv.put("adCnt", meta.kv.get("adCnt", 0) + 1); meta.kv.commit(); adTimer = 3f; } } }); } }, 0);
-        text("v0.20  ·  Novyra", W / 2, H * 0.945f, H * 0.021f, 0x66FFFFFF, Paint.Align.CENTER);
+        float nw = CW / 3f;
+        navItem("المهام", M + nw * 2f, nbY, nw, nbH, 7, open, new Runnable() { public void run() { click(new Runnable() { public void run() { meta.ensureDay(Meta.today()); screen = S_MISSIONS; } }); } });
+        navItem(left > 0 ? "إعلان +50" : "انتهى", M + nw, nbY, nw, nbH, 9, 0, new Runnable() { public void run() { click(new Runnable() { public void run() { if (adsLeft() > 0) { meta.kv.put("adDay", Meta.today()); meta.kv.put("adCnt", meta.kv.get("adCnt", 0) + 1); meta.kv.commit(); adTimer = 3f; } } }); } });
+        navItem("الإعدادات", M, nbY, nw, nbH, 8, 0, go(S_SETTINGS));
+    }
+    void navItem(String label, float x, float y, float w, float h, int ic, int badge, Runnable a) {
+        float cx2 = x + w / 2f, iy = y + h * 0.38f, ir = h * 0.17f;
+        icon(ic, cx2, iy, ir, MUTED);
+        line(label, cx2, y + h * 0.80f, w * 0.86f, h * 0.20f, MUTED, Paint.Align.CENTER);
+        btns.add(new Btn(new RectF(x, y, x + w, y + h), a));
+        if (badge > 0) { p.setColor(ACCENT); c.drawCircle(cx2 + ir * 1.5f, iy - ir * 0.8f, h * 0.09f, p); }
     }
     void tile(String label, float x, float y, float w, float h, int col, int ic, Runnable a, int badge) {
-        rf.set(x, y, x + w, y + h); p.setShader(null); p.setColor(col); c.drawRoundRect(rf, h * 0.24f, h * 0.24f, p);
-        p.setColor(0x22FFFFFF); c.drawRoundRect(new RectF(x + w * 0.02f, y + h * 0.05f, x + w * 0.98f, y + h * 0.5f), h * 0.22f, h * 0.22f, p);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(2f, h * 0.02f)); p.setColor(0x33FFFFFF); c.drawRoundRect(rf, h * 0.24f, h * 0.24f, p); p.setStyle(Paint.Style.FILL);
-        p.setColor(0x33000000); c.drawCircle(x + h * 0.44f, y + h * 0.5f, h * 0.28f, p);
-        icon(ic, x + h * 0.44f, y + h * 0.5f, h * 0.19f, 0xFFFFFFFF);
-        line(label, x + w - h * 0.20f, y + h * 0.63f, w - h * 0.95f, h * 0.34f, 0xFFFFFFFF, Paint.Align.RIGHT);
+        card(x, y, w, h, col);
+        float ir = h * 0.17f, ix = x + w - h * 0.44f;
+        icon(ic, ix, y + h * 0.5f, ir, TEXT);
+        line(label, x + w - h * 0.84f, y + h * 0.61f, w - h * 1.2f, h * 0.27f, TEXT, Paint.Align.RIGHT);
         btns.add(new Btn(new RectF(x, y, x + w, y + h), a));
-        if (badge > 0) { p.setColor(RED); c.drawCircle(x + w * 0.90f, y + h * 0.16f, h * 0.13f, p); text(String.valueOf(badge), x + w * 0.90f, y + h * 0.16f + h * 0.05f, h * 0.16f, 0xFFFFFFFF, Paint.Align.CENTER); }
+        if (badge > 0) { p.setColor(ACCENT); c.drawCircle(x + h * 0.22f, y + h * 0.26f, h * 0.075f, p); }
     }
     void pill(String label, float x, float y, float w, float h, int col, int ic, Runnable a, int badge) {
         rf.set(x, y, x + w, y + h); p.setShader(null); p.setColor(col); c.drawRoundRect(rf, h * 0.30f, h * 0.30f, p);
@@ -680,7 +690,7 @@ public class GameView extends View {
     }
     static final int[] CROWD = {0xFFE53935, 0xFF1E88E5, 0xFFFDD835, 0xFFFFFFFF, 0xFF43A047, 0xFFFB8C00, 0xFF8E24AA, 0xFF90A4AE};
     void drawSky(Sim s) {
-        int a = s.arena.id % 4; int c1 = a == 3 ? 0xFF1A1450 : (a == 2 ? 0xFFFF9E57 : (a == 1 ? 0xFF3E6FA3 : 0xFF3D6FA8)), c2 = a == 3 ? 0xFF3B2A8C : (a == 2 ? 0xFFFFD08A : (a == 1 ? 0xFF9CCBEA : 0xFF8FC2E8));
+        int a = s.arena.id % 4; int c1 = a == 3 ? 0xFF080A1A : (a == 2 ? 0xFF241426 : (a == 1 ? 0xFF0B1A2A : 0xFF0A1220)), c2 = a == 3 ? 0xFF1A1740 : (a == 2 ? 0xFF5A2E2A : (a == 1 ? 0xFF1B3A55 : 0xFF16283C));
         p.setColor(0xFFFFFFFF); p.setShader(new LinearGradient(0, 0, 0, H * 0.55f, c1, c2, Shader.TileMode.CLAMP)); c.drawRect(-50, -50, W + 50, H * 0.55f, p); p.setShader(null);
         if (a == 3) { p.setColor(0xCCFFFFFF); for (int i = 0; i < 40; i++) c.drawCircle((i * 197 % 1000) / 1000f * W, (i * 89 % 100) / 100f * H * 0.12f, 2 + i % 3, p); p.setColor(0xFFB39DDB); c.drawCircle(W * 0.85f, H * 0.07f, H * 0.045f, p); }
     }
@@ -736,57 +746,65 @@ public class GameView extends View {
 
     // ----- HUD & controls -----
     void drawHud(Sim s) {
-        float cw = W * 0.62f, ch = H * 0.082f, cx = (W - cw) / 2, cy = H * 0.016f;
-        card(cx, cy, cw, ch, 0xE60A1420);
-        crest(cx + cw * 0.10f, cy + ch * 0.5f, ch * 0.30f, meta.crest(), Meta.KIT_COLOR[meta.kit()]);
-        crest(cx + cw * 0.90f, cy + ch * 0.5f, ch * 0.30f, oppIdx % 6, Meta.LADDER[oppIdx].color);
-        text(String.valueOf(s.t[0].goals), cx + cw * 0.34f, cy + ch * 0.70f, ch * 0.62f, 0xFFFFFFFF, Paint.Align.CENTER);
-        text("-", cx + cw * 0.50f, cy + ch * 0.66f, ch * 0.46f, 0xFF7C8798, Paint.Align.CENTER);
-        text(String.valueOf(s.t[1].goals), cx + cw * 0.66f, cy + ch * 0.70f, ch * 0.62f, 0xFFFFFFFF, Paint.Align.CENTER);
+        float cw = W * 0.50f, ch = H * 0.092f, cx = (W - cw) / 2, cy = H * 0.020f;
+        rf.set(cx, cy, cx + cw, cy + ch); p.setShader(null); p.setColor(0xE6131B27); c.drawRoundRect(rf, ch * 0.30f, ch * 0.30f, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(2f, H * 0.0016f)); p.setColor(EDGE); c.drawRoundRect(rf, ch * 0.30f, ch * 0.30f, p); p.setStyle(Paint.Style.FILL);
+        crest(cx + ch * 0.62f, cy + ch * 0.42f, ch * 0.26f, meta.crest(), Meta.KIT_COLOR[meta.kit()]);
+        crest(cx + cw - ch * 0.62f, cy + ch * 0.42f, ch * 0.26f, oppIdx % 6, Meta.LADDER[oppIdx].color);
+        text(String.valueOf(s.t[0].goals), cx + cw * 0.36f, cy + ch * 0.60f, ch * 0.44f, TEXT, Paint.Align.CENTER);
+        text(String.valueOf(s.t[1].goals), cx + cw * 0.64f, cy + ch * 0.60f, ch * 0.44f, TEXT, Paint.Align.CENTER);
+        text("-", cx + cw * 0.50f, cy + ch * 0.56f, ch * 0.30f, MUTED, Paint.Align.CENTER);
         int tl = (int) Math.ceil(s.timeLeft());
         String clk = (tl / 60) + ":" + (tl % 60 < 10 ? "0" : "") + (tl % 60);
-        float tw2 = W * 0.16f, tx = (W - tw2) / 2, ty = cy + ch + H * 0.006f;
-        rf.set(tx, ty, tx + tw2, ty + H * 0.036f); p.setShader(null); p.setColor(s.golden ? 0xE6B8860B : 0xE60A1420); c.drawRoundRect(rf, H * 0.018f, H * 0.018f, p);
-        text(clk, W / 2, ty + H * 0.026f, H * 0.024f, s.golden ? 0xFFFFF3B0 : 0xFFB3E5FC, Paint.Align.CENTER);
-        // pause
-        float pr = H * 0.028f, pcx = W * 0.075f, pcy = cy + ch * 0.5f;
-        p.setColor(0xCC0A1420); c.drawCircle(pcx, pcy, pr, p);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(pr * 0.26f); p.setColor(0xFFFFFFFF);
-        c.drawLine(pcx - pr * 0.26f, pcy - pr * 0.42f, pcx - pr * 0.26f, pcy + pr * 0.42f, p);
-        c.drawLine(pcx + pr * 0.26f, pcy - pr * 0.42f, pcx + pr * 0.26f, pcy + pr * 0.42f, p); p.setStyle(Paint.Style.FILL);
+        text(clk, cx + cw / 2f, cy + ch * 0.88f, ch * 0.22f, s.golden ? ACCENT : MUTED, Paint.Align.CENTER);
+        // pause: one round control, top-right corner
+        float pr = H * 0.026f, pcx = W - W * 0.045f - pr, pcy = cy + ch * 0.42f;
+        p.setColor(0xE6131B27); c.drawCircle(pcx, pcy, pr, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(2f, H * 0.0016f)); p.setColor(EDGE); c.drawCircle(pcx, pcy, pr, p);
+        p.setStrokeWidth(pr * 0.22f); p.setColor(TEXT);
+        c.drawLine(pcx - pr * 0.24f, pcy - pr * 0.38f, pcx - pr * 0.24f, pcy + pr * 0.38f, p);
+        c.drawLine(pcx + pr * 0.24f, pcy - pr * 0.38f, pcx + pr * 0.24f, pcy + pr * 0.38f, p); p.setStyle(Paint.Style.FILL);
         btns.add(new Btn(new RectF(pcx - pr, pcy - pr, pcx + pr, pcy + pr), new Runnable() { public void run() { paused = true; } }));
-        line(mode == 1 ? "تحدّي" : Meta.LADDER[oppIdx].name.replace(" (زعيم)", ""), W / 2, ty + H * 0.062f, W * 0.5f, H * 0.020f, 0x99FFFFFF, Paint.Align.CENTER);
-        if (s.userTarget > 0) line("الهدف " + s.userTarget, W * 0.955f, cy + ch * 0.62f, W * 0.20f, H * 0.024f, GOLD, Paint.Align.RIGHT);
+        line(mode == 1 ? "تحدّي" : Meta.LADDER[oppIdx].name.replace(" (زعيم)", ""), W / 2, cy + ch + H * 0.026f, W * 0.5f, H * 0.019f, 0x99FFFFFF, Paint.Align.CENTER);
+        if (s.userTarget > 0) line("الهدف " + s.userTarget, W - W * 0.045f, cy + ch + H * 0.026f, W * 0.24f, H * 0.019f, ACCENT, Paint.Align.RIGHT);
     }
-    float[] pbx() { return new float[]{0.055f, 0.150f, 0.245f, 0.340f}; }
-    float pr() { return W * 0.042f; }
-    float bigX() { return W * 0.820f; } float bigY() { return H * 0.845f; } float bigR() { return W * 0.112f; }
-    float lbX() { return W * 0.648f; } float lbY() { return H * 0.722f; } float lbR() { return W * 0.075f; }
-    float smX() { return W * 0.600f; } float smY() { return H * 0.868f; } float smR() { return W * 0.088f; }
+    float[] pbx() { return new float[]{0.078f, 0.196f, 0.314f, 0.432f}; }
+    float pr() { return W * 0.047f; }
+    float bigX() { return W * 0.845f; } float bigY() { return H * 0.855f; } float bigR() { return W * 0.102f; }
+    float lbX() { return W * 0.700f; } float lbY() { return H * 0.726f; } float lbR() { return W * 0.066f; }
+    float smX() { return W * 0.630f; } float smY() { return H * 0.884f; } float smR() { return W * 0.080f; }
     float joyDX() { return W * 0.200f; } float joyDY() { return H * 0.795f; } float joyR() { return W * 0.155f; }
     boolean hasBall(Sim s) { return s.active != null && s.ball.owner == s.active; }
+    void ctlCircle(float x, float y, float r, boolean on, String label, float lblSize) {
+        p.setShader(null); p.setColor(on ? 0xE61B2433 : 0xCC131B27); c.drawCircle(x, y, r, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(3f, r * 0.055f)); p.setColor(on ? ACCENT : 0x40FFFFFF); c.drawCircle(x, y, r, p); p.setStyle(Paint.Style.FILL);
+        if (label.length() > 0) line(label, x, y + r * 0.30f, r * 1.5f, lblSize, TEXT, Paint.Align.CENTER);
+    }
     void drawControls(Sim s) {
         boolean hb = hasBall(s);
         float jx = joyId != -1 ? joyOx : joyDX(), jy = joyId != -1 ? joyOy : joyDY(), R = joyR();
-        p.setColor(0x44FFFFFF); c.drawCircle(jx, jy, R, p); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(5); p.setColor(0xAAFFFFFF); c.drawCircle(jx, jy, R, p); p.setStyle(Paint.Style.FILL);
-        p.setColor(0xAAFFFFFF); for (int i = 0; i < 4; i++) { float a = i * 1.5708f; float ax = jx + (float) Math.cos(a) * R * 0.78f, ay = jy + (float) Math.sin(a) * R * 0.78f; path.reset(); path.moveTo(ax + (float) Math.cos(a) * R * 0.1f, ay + (float) Math.sin(a) * R * 0.1f); path.lineTo(ax + (float) Math.cos(a + 2.4f) * R * 0.1f, ay + (float) Math.sin(a + 2.4f) * R * 0.1f); path.lineTo(ax + (float) Math.cos(a - 2.4f) * R * 0.1f, ay + (float) Math.sin(a - 2.4f) * R * 0.1f); path.close(); c.drawPath(path, p); }
-        p.setColor(joyId != -1 ? 0xFFFFFFFF : 0xCCFFFFFF); c.drawCircle(jx + joyX * R * 0.6f, jy + joyY * R * 0.6f, R * 0.42f, p);
-        if (joyId == -1) text("حرّك", jx, jy + H * 0.015f, H * 0.04f, 0xFF455A64, Paint.Align.CENTER);
-        float bx = bigX(), by = bigY(), br = bigR(); int bcol = hb ? 0xFF2EBD59 : 0xFFE53935; String bl = hb ? "سدّد" : (s.active != null && s.active.isKeeper() ? "ارتمِ" : "اخطف");
-        if (s.active != null && !hb && s.active.tackleCd > 0) bcol = 0xFF8D6E63;
-        glossCircle(bx, by, br, bcol); text(bl, bx, by + H * 0.022f, H * 0.065f, 0xFFFFFFFF, Paint.Align.CENTER);
-        if (charging && hb) { float cx2 = chargeLob ? lbX() : bx, cy2 = chargeLob ? lbY() : by, rr2 = chargeLob ? lbR() : br; p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(rr2 * 0.18f); p.setColor(0xFFFFEB3B); rf.set(cx2 - rr2 * 1.25f, cy2 - rr2 * 1.25f, cx2 + rr2 * 1.25f, cy2 + rr2 * 1.25f); c.drawArc(rf, -90, 360f * Math.min(1f, chargeT / 0.45f), false, p); p.setStyle(Paint.Style.FILL); }
-        glossCircle(smX(), smY(), smR(), hb ? 0xFF2979FF : 0xFF7E57C2); text(hb ? "مرّر" : "بدّل", smX(), smY() + H * 0.018f, H * 0.052f, 0xFFFFFFFF, Paint.Align.CENTER);
-        glossCircle(lbX(), lbY(), lbR(), hb ? 0xFFFB8C00 : 0xFF616161); text("ارفع", lbX(), lbY() + H * 0.015f, H * 0.045f, hb ? 0xFFFFFFFF : 0xFFB0BEC5, Paint.Align.CENTER);
-        line("القدرات", W * 0.055f, H * 0.585f, W * 0.30f, H * 0.022f, 0x99FFFFFF, Paint.Align.LEFT);
+        p.setShader(null); p.setColor(0x1FFFFFFF); c.drawCircle(jx, jy, R, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(3f, R * 0.035f)); p.setColor(0x40FFFFFF); c.drawCircle(jx, jy, R, p); p.setStyle(Paint.Style.FILL);
+        p.setColor(joyId != -1 ? 0xDDF3F7FB : 0x99F3F7FB); c.drawCircle(jx + joyX * R * 0.6f, jy + joyY * R * 0.6f, R * 0.40f, p);
+        float bx = bigX(), by = bigY(), br = bigR();
+        String bl = hb ? "سدّد" : (s.active != null && s.active.isKeeper() ? "ارتمِ" : "اخطف");
+        boolean dim = !hb && s.active != null && s.active.tackleCd > 0;
+        ctlCircle(bx, by, br, hb, bl, br * 0.46f);
+        if (dim) { p.setColor(0x660A0F17); c.drawCircle(bx, by, br, p); }
+        if (charging && hb) { float cx2 = chargeLob ? lbX() : bx, cy2 = chargeLob ? lbY() : by, rr2 = chargeLob ? lbR() : br;
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(rr2 * 0.16f); p.setColor(ACCENT); rf.set(cx2 - rr2 * 1.2f, cy2 - rr2 * 1.2f, cx2 + rr2 * 1.2f, cy2 + rr2 * 1.2f);
+            c.drawArc(rf, -90, 360f * Math.min(1f, chargeT / 0.45f), false, p); p.setStyle(Paint.Style.FILL); }
+        ctlCircle(smX(), smY(), smR(), false, hb ? "مرّر" : "بدّل", smR() * 0.44f);
+        ctlCircle(lbX(), lbY(), lbR(), false, "ارفع", lbR() * 0.44f);
         for (int i = 0; i < 4; i++) {
-            int id = s.t[0].powers[i]; if (id < 0) continue; float x = W * pbx()[i], y = H * 0.635f, r = pr(); float cd = s.t[0].cd[i]; boolean off = s.userPowersOff || s.t[0].uses[i] <= 0;
-            glossCircle(x, y, r, (cd > 0 || off) ? 0xFF37474F : 0xFF1565C0); drawIcon(id, x, y, r * 0.62f, (cd > 0 || off) ? 0xFF90A4AE : 0xFFFFFFFF);
-            if (cd > 0) { p.setColor(0xAA000000); rf.set(x - r, y - r, x + r, y + r); c.drawArc(rf, -90, 360f * Math.min(1f, cd / 4f), true, p); }
-            p.setColor(s.t[0].uses[i] > 0 ? 0xFFFFD54F : 0xFF616161); c.drawCircle(x + r * 0.72f, y + r * 0.72f, r * 0.4f, p);
-            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(0xFF000000); c.drawCircle(x + r * 0.72f, y + r * 0.72f, r * 0.4f, p); p.setStyle(Paint.Style.FILL);
-            text(String.valueOf(s.t[0].uses[i]), x + r * 0.72f, y + r * 0.72f + r * 0.19f, r * 0.52f, 0xFF212121, Paint.Align.CENTER);
-            if (s.t[0].uses[i] <= 0) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3); p.setColor(0x88FFFFFF); c.drawCircle(x, y, r * 0.98f, p); p.setStyle(Paint.Style.FILL); }
+            int id = s.t[0].powers[i]; if (id < 0) continue;
+            float x = W * pbx()[i], y = H * 0.655f, r = pr(); float cd = s.t[0].cd[i]; boolean off = s.userPowersOff || s.t[0].uses[i] <= 0;
+            p.setShader(null); p.setColor(off ? 0xCC131B27 : 0xE6131B27); c.drawCircle(x, y, r, p);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(3f, r * 0.055f)); p.setColor(off ? 0x22FFFFFF : 0x55FFFFFF); c.drawCircle(x, y, r, p); p.setStyle(Paint.Style.FILL);
+            drawIcon(id, x, y, r * 0.56f, off ? 0xFF4E5A6B : TEXT);
+            if (cd > 0) { p.setColor(0xAA0A0F17); rf.set(x - r, y - r, x + r, y + r); c.drawArc(rf, -90, 360f * Math.min(1f, cd / 4f), true, p); }
+            p.setColor(off ? 0xFF2A3546 : ACCENT); c.drawCircle(x + r * 0.70f, y + r * 0.70f, r * 0.36f, p);
+            text(String.valueOf(s.t[0].uses[i]), x + r * 0.70f, y + r * 0.70f + r * 0.17f, r * 0.44f, off ? 0xFF8794A6 : 0xFF06140C, Paint.Align.CENTER);
         }
     }
     void glossCircle(float x, float y, float r, int col) {
