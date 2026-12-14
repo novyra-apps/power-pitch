@@ -14,6 +14,6 @@ $BT/zipalign -f 4 out/apk/unsigned.apk out/apk/aligned.apk
 # a fresh key makes every future build unable to install over the previous one).
 KS=${PP_KEYSTORE:-$HOME/work/novyra-games.keystore}
 [ -f "$KS" ] || { echo "missing release keystore: $KS" >&2; exit 1; }
-OUT=PowerPitch-v0.18.apk
+OUT=PowerPitch-v0.19.apk
 $BT/apksigner sign --ks "$KS" --ks-pass pass:novyragames --key-pass pass:novyragames --out $OUT out/apk/aligned.apk
 $BT/apksigner verify --print-certs $OUT | head -3 && ls -la $OUT
