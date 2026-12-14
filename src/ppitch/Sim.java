@@ -12,9 +12,10 @@ public class Sim {
     public static final float[] P_CD = {18, 20, 16, 15, 25, 16};
     public static final float[] P_DUR = {3, 5, 0, 5, 6, 4};
     // events
+    public static final String[] NAMES = {"سالم","كريم","يوسف","ماجد","رامي","عمر","زياد","فارس","بشار","نايف","طلال","حمزة","سامي","وليد","جابر","عدنان","منير","خالد","أمين","نبيل","سيف","مروان","أنس","رياض"};
     public static final int E_GOAL = 1, E_SHOT = 2, E_PASS = 3, E_TACKLE = 4, E_SAVE = 5, E_POWER = 6, E_WHISTLE = 7, E_HIT = 8;
 
-    public static class Ev { public int type, team, arg; public Ev(int t, int tm) { type = t; team = tm; } }
+    public static class Ev { public int type, team, arg; public Player who; public Ev(int t, int tm) { type = t; team = tm; } }
 
     public static class Arena {
         public String name; public float accel, ballFric, speedMul, shotMul; public int id;
@@ -31,7 +32,7 @@ public class Sim {
     }
 
     public static class Player {
-        public int team, role, num;
+        public int team, role, num; public String name = "";
         public float x, y, vx, vy, fx = 1, fy = 0;
         public float spd, shoot, def, keep;
         public float frozen, giant, boost, shield, tackleCd, aiT, passT, stun;
@@ -86,6 +87,7 @@ public class Sim {
         float[] hu = {3, 22, 45, 45, 62}; float[] hy = {30, 30, 11, 49, 30};
         for (int i = 0; i < 5; i++) {
             Player p = new Player(); p.team = ti; p.role = i; p.num = i == 0 ? 1 : (i == 1 ? 4 : (i == 2 ? 7 : (i == 3 ? 11 : 9)));
+            p.name = NAMES[(ti * 5 + i * 3) % NAMES.length];
             p.spd = 11f + 0.95f * stats[i][0]; p.shoot = stats[i][1]; p.def = stats[i][2]; p.keep = stats[i][3];
             p.homeU = hu[i]; p.homeY = hy[i]; tm.p[i] = p;
         }
@@ -544,7 +546,9 @@ public class Sim {
 
     void goal(int scoringTeam) {
         t[scoringTeam].goals++; lastScorer = scoringTeam;
-        events.add(new Ev(E_GOAL, scoringTeam));
+        Ev ge = new Ev(E_GOAL, scoringTeam);
+        if (ball.lastTouch != null && ball.lastTouch.team == scoringTeam) ge.who = ball.lastTouch; else ge.who = t[scoringTeam].p[ST];
+        events.add(ge);
         if (scoringTeam == 0 && ball.curveShot && ball.curveT > 0 && ball.lastTouch != null && ball.lastTouch.team == 0) userCurveGoals++;
         goalFlash = 2f;
         if (userTarget > 0 && t[0].goals >= userTarget) { over = true; winner = 0; events.add(new Ev(E_WHISTLE, 0)); return; }

@@ -259,6 +259,8 @@ public class Meta {
         int[] pl = new int[6]; for (int i = 0; i < 6; i++) pl[i] = 1 + (int) (d / 3f);
         int kitOpp = 1; for (int k = 0; k < KIT_COLOR.length; k++) if (KIT_COLOR[k] == o.color) kitOpp = k;
         s.setupTeam(1, st, pw, pl, 2.5f + d * 0.45f + (o.boss > 0 ? 1.0f : 0f), false, -1, o.boss > 0 ? 1 : 0);
+        for (int i = 0; i < 5; i++) s.t[0].p[i].name = CHARS[lineup(i)].name;
+        for (int i = 0; i < 5; i++) s.t[1].p[i].name = Sim.NAMES[(oppIdx * 7 + i * 5 + 3) % Sim.NAMES.length];
         s.t[1].kit = -1; s.keeperCtl = keeperCtl(); s.keeperMode = keeperMode(); s.matchLen = matchLen(); s.extraLen = s.matchLen >= 150 ? 45f : 30f; s.kickoff(0); return s;
     }
 

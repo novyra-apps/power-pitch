@@ -470,7 +470,7 @@ public class GameView extends View {
     void handleEvent(Sim.Ev e) {
         Sim s = sim; float bx = sX(s.ball.x, s.ball.z + 1f, s.ball.y), by = sY(s.ball.x, s.ball.z + 1f, s.ball.y);
         switch (e.type) {
-            case Sim.E_GOAL: sfx.play(Sfx.GOAL); sfx.play(Sfx.CHEER); buzz(e.team == 0 ? 220 : 90); confetti(e.team == 0 ? 0xFFFFD54F : 0xFFE57373); shake(0.6f, 16); bannerText = e.team == 0 ? "هدف!" : "هدف للخصم"; bannerCol = e.team == 0 ? 0xFFFFD54F : 0xFFFF8A80; bannerT = 2f; bigBanner = true; break;
+            case Sim.E_GOAL: sfx.play(Sfx.GOAL); sfx.play(Sfx.CHEER); buzz(e.team == 0 ? 220 : 90); confetti(e.team == 0 ? 0xFFFFD54F : 0xFFE57373); shake(0.6f, 16); bannerText = e.who != null ? e.who.name + " · " + e.who.num : (e.team == 0 ? "هدف!" : "هدف للخصم"); bannerCol = e.team == 0 ? 0xFFFFD54F : 0xFFFF8A80; bannerT = 2f; bigBanner = true; break;
             case Sim.E_SHOT: sfx.play(Sfx.KICK); burst(bx, by, 10, 0xFFFFF59D, 160, 0.4f, 1); shake(0.1f, 4 + 6 * s.lastShotCharge); break;
             case Sim.E_PASS: sfx.play(Sfx.PASS); burst(bx, by, 5, 0xFFFFFFFF, 90, 0.3f, 1); break;
             case Sim.E_TACKLE: sfx.play(Sfx.TACKLE); burst(bx, by, 14, 0xFFD7CCC8, 140, 0.5f, 0); shake(0.15f, 7); break;
@@ -559,10 +559,10 @@ public class GameView extends View {
     void drawWorldOverlay(Sim s) {
         for (int ti = 0; ti < 2; ti++) for (Sim.Player q : s.t[ti].p) {
             if (q.frozen > 1e8f && q.isKeeper()) continue;
-            float h = (q.giant > 0 ? 1.55f : 1f) * 1.34f;
-            if (q.giant > 0 && r3.proj(q.x, 1.8f * h, q.y, PJ)) { float rr = r3.worldToPx(3.4f, PJ[2]); p.setShader(new RadialGradient(PJ[0], PJ[1], rr, 0x66FFD54F, 0x00FFD54F, Shader.TileMode.CLAMP)); p.setColor(0xFFFFFFFF); c.drawCircle(PJ[0], PJ[1], rr, p); p.setShader(null); }
-            if (q.shield > 0 && r3.proj(q.x, 1.6f * h, q.y, PJ)) { float rr = r3.worldToPx(2.4f, PJ[2]); p.setShader(new RadialGradient(PJ[0], PJ[1], rr, 0x0066CCFF, 0x8866CCFF, Shader.TileMode.CLAMP)); p.setColor(0xFFFFFFFF); c.drawCircle(PJ[0], PJ[1], rr, p); p.setShader(null); }
-            if (q.stun > 0 && q.frozen <= 0 && r3.proj(q.x, 3.2f * h, q.y, PJ)) { float u = r3.worldToPx(0.5f, PJ[2]); for (int i = 0; i < 3; i++) { float a = anim * 8 + i * 2.09f; p.setColor(0xFFFFEB3B); c.drawCircle(PJ[0] + (float) Math.cos(a) * u * 1.6f, PJ[1] + (float) Math.sin(a) * u * 0.5f, u * 0.32f, p); } }
+            float h = (q.giant > 0 ? 2.85f : 2.05f) / 2.05f;
+            if (q.giant > 0 && r3.proj(q.x, 1.9f * h, q.y, PJ)) { float rr = r3.worldToPx(2.0f, PJ[2]); p.setShader(new RadialGradient(PJ[0], PJ[1], rr, 0x66FFD54F, 0x00FFD54F, Shader.TileMode.CLAMP)); p.setColor(0xFFFFFFFF); c.drawCircle(PJ[0], PJ[1], rr, p); p.setShader(null); }
+            if (q.shield > 0 && r3.proj(q.x, 1.5f * h, q.y, PJ)) { float rr = r3.worldToPx(1.4f, PJ[2]); p.setShader(new RadialGradient(PJ[0], PJ[1], rr, 0x0066CCFF, 0x8866CCFF, Shader.TileMode.CLAMP)); p.setColor(0xFFFFFFFF); c.drawCircle(PJ[0], PJ[1], rr, p); p.setShader(null); }
+            if (q.stun > 0 && q.frozen <= 0 && r3.proj(q.x, 2.45f * h, q.y, PJ)) { float u = r3.worldToPx(0.30f, PJ[2]); for (int i = 0; i < 3; i++) { float a = anim * 8 + i * 2.09f; p.setColor(0xFFFFEB3B); c.drawCircle(PJ[0] + (float) Math.cos(a) * u * 1.6f, PJ[1] + (float) Math.sin(a) * u * 0.5f, u * 0.32f, p); } }
         }
         for (int i = 0; i < 12; i++) { float[] tr = trail[i]; if (tr[3] > 0 && r3.proj(tr[0], tr[1], tr[2], PJ)) { p.setColor(0x66FFFFFF); c.drawCircle(PJ[0], PJ[1], r3.worldToPx(0.35f, PJ[2]) * (tr[3] / 0.25f), p); tr[3] -= 0.016f; } }
         diveOn = false;
@@ -574,18 +574,33 @@ public class GameView extends View {
                     text("غطسة", dvx[i], dvy[i] + dvr[i] * 0.18f, dvr[i] * 0.42f, 0xFFFFFFFF, Paint.Align.CENTER); } }
         }
         if (s.active != null && !s.over) {
-            groundRing(s.active.x, s.active.y, 1.9f, 0xFFFFEB3B, 4f);
-            float h = s.active.giant > 0 ? 1.6f : 1f;
-            if (r3.proj(s.active.x, 3.6f * h + (float) Math.sin(anim * 8) * 0.12f, s.active.y, PJ)) {
-                float sz = r3.worldToPx(0.5f, PJ[2]);
+            groundRing(s.active.x, s.active.y, 0.95f, 0xFFFFEB3B, 4f);
+            float h = s.active.giant > 0 ? 2.85f : 2.05f;
+            if (r3.proj(s.active.x, h + 0.30f + (float) Math.sin(anim * 8) * 0.10f, s.active.y, PJ)) {
+                float sz = Math.max(H * 0.012f, r3.worldToPx(0.28f, PJ[2]));
                 path.reset(); path.moveTo(PJ[0], PJ[1] + sz); path.lineTo(PJ[0] - sz, PJ[1] - sz * 0.6f); path.lineTo(PJ[0] + sz, PJ[1] - sz * 0.6f); path.close();
                 p.setColor(0xFFFFEB3B); c.drawPath(path, p);
+                nameTag(s.active, PJ[0], PJ[1] - sz * 1.1f);
             }
         }
+        if (s.ball.owner != null && s.ball.owner != s.active && s.ball.owner.team == 1 && !s.over && r3.proj(s.ball.owner.x, 2.05f + 0.30f, s.ball.owner.y, PJ)) nameTag(s.ball.owner, PJ[0], PJ[1]);
         if (s.t[0].magnet > 0 && s.active != null) { for (int k = 0; k < 3; k++) { float rr = 2f + ((anim * 6 + k * 2f) % 6f); int a2 = (int) (120 * (1f - (rr - 2f) / 6f)); if (a2 > 0) groundRing(s.active.x, s.active.y, rr, (a2 << 24) | 0xCE93D8, 3f); } }
         drawAimAndPass(s);
         for (Part q : parts) { float a = Math.max(0, q.life / q.max); p.setColor((((int) (255 * a)) << 24) | (q.c & 0xFFFFFF)); if (q.kind == 2) c.drawRect(q.x, q.y, q.x + q.size, q.y + q.size * 0.6f, p); else c.drawCircle(q.x, q.y, q.size * (q.kind == 1 ? a : 1f), p); }
     }
+    /** Number and name above a player, sized for a phone screen. */
+    void nameTag(Sim.Player q, float x, float y) {
+        String label = q.num + "  " + q.name;
+        float fs = Math.max(26f, H * 0.0165f);
+        tp.setTextSize(fs); tp.setFakeBoldText(true); float tw = tp.measureText(label); tp.setFakeBoldText(false);
+        float pad = fs * 0.40f, bh = fs * 1.40f, bw = tw + pad * 2;
+        float tx = Math.max(bw / 2 + 6, Math.min(W - bw / 2 - 6, x));
+        rf.set(tx - bw / 2, y - bh - fs * 0.55f, tx + bw / 2, y - fs * 0.55f);
+        p.setShader(null); p.setColor(q.team == 0 ? 0xD91B4F8A : 0xD92A2A32); c.drawRoundRect(rf, bh * 0.5f, bh * 0.5f, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(2f, fs * 0.09f)); p.setColor(q.team == 0 ? 0xFFFFD54F : 0x88FFFFFF); c.drawRoundRect(rf, bh * 0.5f, bh * 0.5f, p); p.setStyle(Paint.Style.FILL);
+        text(label, tx, y - fs * 0.80f, fs, 0xFFFFFFFF, Paint.Align.CENTER);
+    }
+
     void groundRing(float wx, float wz, float rad, int col, float strokeW) {
         path.reset(); boolean first = true;
         for (int i = 0; i <= 24; i++) { float a = (float) (i * Math.PI * 2 / 24); if (!r3.proj(wx + (float) Math.cos(a) * rad, 0.1f, wz + (float) Math.sin(a) * rad, PJ)) continue;
@@ -599,6 +614,7 @@ public class GameView extends View {
         float size = (bigBanner ? H * 0.22f : H * 0.075f) * (0.5f + 0.5f * (float) Math.sin(Math.min(1f, k) * Math.PI / 2));
         float y = bigBanner ? H * 0.5f : H * 0.36f;
         if (bigBanner) { p.setColor(((int) (120 * a) << 24)); c.drawRect(0, H * 0.33f, W, H * 0.55f, p); }
+        if (bigBanner) size = fit(bannerText, W * 0.88f, size);
         tp.setTextSize(size); tp.setTextAlign(Paint.Align.CENTER); tp.setColor(((int) (255 * a) << 24)); c.drawText(bannerText, W / 2 + 4, y + 5, tp);
         tp.setColor((((int) (255 * a)) << 24) | (bannerCol & 0xFFFFFF)); c.drawText(bannerText, W / 2, y, tp);
     }
@@ -732,7 +748,7 @@ public class GameView extends View {
             if (r3.proj(a.x, 1f, a.y, PJ)) { float ax = PJ[0], ay = PJ[1];
                 if (r3.proj(tgt.x, 1f, tgt.y, PJ)) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3); p.setPathEffect(new DashPathEffect(new float[]{14, 10}, anim * 40)); p.setColor(0xAA40C4FF); c.drawLine(ax, ay, PJ[0], PJ[1], p); p.setPathEffect(null); p.setStyle(Paint.Style.FILL); } }
             float h = tgt.giant > 0 ? 1.6f : 1f;
-            if (r3.proj(tgt.x, 3.6f * h, tgt.y, PJ)) { float sz = r3.worldToPx(0.45f, PJ[2]); path.reset(); path.moveTo(PJ[0], PJ[1] + sz); path.lineTo(PJ[0] - sz, PJ[1] - sz * 0.6f); path.lineTo(PJ[0] + sz, PJ[1] - sz * 0.6f); path.close(); p.setColor(0xFF40C4FF); c.drawPath(path, p); }
+            if (r3.proj(tgt.x, 2.35f * h, tgt.y, PJ)) { float sz = r3.worldToPx(0.26f, PJ[2]); path.reset(); path.moveTo(PJ[0], PJ[1] + sz); path.lineTo(PJ[0] - sz, PJ[1] - sz * 0.6f); path.lineTo(PJ[0] + sz, PJ[1] - sz * 0.6f); path.close(); p.setColor(0xFF40C4FF); c.drawPath(path, p); }
         }
         if (charging) {
             float aim = Math.hypot(joyX, joyY) > 0.3f ? Sim.clamp(wjy(), -1f, 1f) : 0f; float gy = Sim.GOAL_Y + aim * (Sim.GOAL_HALF - 1.2f);

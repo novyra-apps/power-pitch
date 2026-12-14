@@ -19,7 +19,7 @@ public class Render3D {
     Canvas c; Paint p; Path path;
     static final float NEAR = 1.2f;
 
-    void setViewport(int w, int h) { vw = w; vh = h; cx0 = w / 2f; cy0 = h * 0.52f; focal = (h * 0.5f) / (float) Math.tan(Math.toRadians(27)); }
+    void setViewport(int w, int h) { vw = w; vh = h; cx0 = w / 2f; cy0 = h * 0.52f; focal = (h * 0.5f) / (float) Math.tan(Math.toRadians(25)); }
 
     void updateCamera(Sim s, float dt, float zoomT, float shakeX, float shakeY) {
         float bx = s.ball.owner != null ? s.ball.owner.x : s.ball.x;
@@ -36,10 +36,10 @@ public class Render3D {
         else if (view == 2) { float cz = 30f + (smZ - 30f) * 0.25f; camX = -30f + (smX - 50f) * 0.15f; camY = 21f; camZ = cz; lookAt(56f + (smX - 50f) * 0.3f, 0f, cz); }
         else {
             // behind the ball, looking down the pitch: the goal you attack stays on screen
-            camX = Sim.clamp(flX - 30f, -30f, 62f);
-            camY = 11.5f + Sim.clamp((flX - camX) / 50f, 0f, 1f) * 4.5f;
+            camX = Sim.clamp(flX - 24f, -26f, 66f);
+            camY = 8.6f + Sim.clamp((flX - camX) / 42f, 0f, 1f) * 3.6f;
             camZ = 30f + (flZ - 30f) * 0.55f;
-            lookAt(flX + 10f, 1.1f, 30f + (flZ - 30f) * 0.9f);
+            lookAt(flX + 9f, 1.0f, 30f + (flZ - 30f) * 0.9f);
         }
         zoom += (zoomT - zoom) * Math.min(1f, dt * 6f);
         shX = shakeX; shY = shakeY;
@@ -216,9 +216,10 @@ public class Render3D {
 
     // ---------- characters ----------
     int hairStyle = 0; // 0 = mixed, 1..4 forced
+    static final float PH = 2.05f;   // player height in metres; the pitch is in metres too (goal 2.7)
     void player(Canvas cv, Paint pp, Path pa, Sim.Player q, int kit, int shorts, int sock, int skin, int hair, float anim, boolean cel) {
         c = cv; p = pp; path = pa;
-        float h = (q.giant > 0 ? 1.55f : 1f) * 1.34f;
+        float H = q.giant > 0 ? 2.85f : PH, k = H / PH;
         float fx = q.fx, fz = q.fy; float fl = (float) Math.sqrt(fx * fx + fz * fz);
         if (fl < 0.1f) { fx = q.team == 0 ? 1 : -1; fz = 0; fl = 1; } fx /= fl; fz /= fl;
         float sx = -fz, sz = fx;
@@ -228,93 +229,113 @@ public class Render3D {
         float diveK = q.isKeeper() && q.diveT > 0 ? Math.min(1f, (0.9f - q.diveT) * 4f) * Math.min(1f, q.diveT * 3f) : 0;
         float slideK = q.slideT > 0 ? Math.min(1f, (0.55f - q.slideT) * 5f) * Math.min(1f, q.slideT * 5f) : 0;
         float ax = 0, ay = 1, az = 0, rootY = 0;
-        if (diveK > 0.02f) { float an = diveK * 1.3f, cs = (float) Math.cos(an), sn = (float) Math.sin(an) * q.diveDir; ax = sx * sn; ay = cs; az = sz * sn; rootY = diveK * 0.9f; }
+        if (diveK > 0.02f) { float an = diveK * 1.3f, cs = (float) Math.cos(an), sn = (float) Math.sin(an) * q.diveDir; ax = sx * sn; ay = cs; az = sz * sn; rootY = diveK * 0.5f; }
         else if (slideK > 0.02f) { float an = slideK * 1.25f, cs = (float) Math.cos(an), sn = (float) Math.sin(an); ax = fx * sn; ay = cs; az = fz * sn; }
         boolean lying = diveK > 0.4f || slideK > 0.4f;
-        float bob = lying ? 0 : (float) Math.abs(Math.sin(q.runPh)) * 0.10f * run * h; if (cel) bob = (float) Math.abs(Math.sin(anim * 9)) * 0.35f;
+        float bob = lying ? 0 : (float) Math.abs(Math.sin(q.runPh)) * 0.035f * run * k; if (cel) bob = (float) Math.abs(Math.sin(anim * 9)) * 0.22f;
         float gx = q.x, gy = rootY + bob, gz = q.y;
-        shadow(q.x, q.y, 1.25f * h, 0.7f * h, 0x42000000);
-        float hipX = gx + ax * 1.05f * h, hipY = gy + ay * 1.05f * h, hipZ = gz + az * 1.05f * h;
-        float neckX = gx + ax * 1.98f * h, neckY = gy + ay * 1.98f * h, neckZ = gz + az * 1.98f * h;
-        float headX = gx + ax * 2.42f * h, headY = gy + ay * 2.42f * h, headZ = gz + az * 2.42f * h;
-        // which side is farther from camera
+        shadow(q.x, q.y, 0.60f * k, 0.40f * k, 0x42000000);
+        // joints, measured up the body axis (0 = grass, 1 = top of head)
+        float hipX = gx + ax * 0.500f * H, hipY = gy + ay * 0.500f * H, hipZ = gz + az * 0.500f * H;
+        float cstX = gx + ax * 0.705f * H, cstY = gy + ay * 0.705f * H, cstZ = gz + az * 0.705f * H;
+        float shX = gx + ax * 0.800f * H, shY = gy + ay * 0.800f * H, shZ = gz + az * 0.800f * H;
+        float nkX = gx + ax * 0.845f * H, nkY = gy + ay * 0.845f * H, nkZ = gz + az * 0.845f * H;
+        float hdX = gx + ax * 0.920f * H, hdY = gy + ay * 0.920f * H, hdZ = gz + az * 0.920f * H;
         int far = depth(gx + sx, gz + sz) > depth(gx - sx, gz - sz) ? 1 : -1;
         float swA = lying ? 0 : sw, kA = lying ? 0 : kick;
-        // far arm
-        arm(far, neckX, neckY, neckZ, ax, ay, az, sx, sz, fx, fz, h, swA, cel, kit, skin, q.isKeeper());
-        // legs far then near
-        leg(far, hipX, hipY, hipZ, gx, gy, gz, ax, az, sx, sz, fx, fz, h, swA, kA, lying, q.runPh, run, shorts, sock, skin);
-        leg(-far, hipX, hipY, hipZ, gx, gy, gz, ax, az, sx, sz, fx, fz, h, swA, kA, lying, q.runPh, run, shorts, sock, skin);
-        // torso + shorts
-        cap(hipX, hipY, hipZ, neckX, neckY, neckZ, 0.78f * h, kit);
-        // chest band + hem in a contrasting colour, then the shorts
-        int trim = (kit & 0xFFFFFF) == 0xFAFAFA || ((kit >> 16 & 255) + (kit >> 8 & 255) + (kit & 255)) > 600 ? shade(kit, 0.6f) : 0xFFFFFFFF;
-        cap(hipX + ax * 0.62f * h, hipY + ay * 0.62f * h, hipZ + az * 0.62f * h, hipX + ax * 0.74f * h, hipY + ay * 0.74f * h, hipZ + az * 0.74f * h, 0.80f * h, trim);
-        cap(hipX - ax * 0.05f * h, hipY - ay * 0.05f * h, hipZ - az * 0.05f * h, hipX + ax * 0.34f * h, hipY + ay * 0.34f * h, hipZ + az * 0.34f * h, 0.72f * h, shorts);
-        cap(hipX + ax * 0.30f * h, hipY + ay * 0.30f * h, hipZ + az * 0.30f * h, hipX + ax * 0.34f * h, hipY + ay * 0.34f * h, hipZ + az * 0.34f * h, 0.74f * h, trim);
-        if (!lying && proj(hipX + ax * 0.5f * h, hipY + ay * 0.5f * h, hipZ + az * 0.5f * h, P1)) {
-            float ts = worldToPx(0.46f * h, P1[2]); if (ts > 7) { p.setStyle(Paint.Style.FILL); p.setTextAlign(Paint.Align.CENTER); p.setTextSize(ts); p.setFakeBoldText(true); p.setColor(trim == 0xFFFFFFFF ? 0xCCFFFFFF : 0xCC263238); c.drawText(String.valueOf(q.num), P1[0], P1[1] + ts * 0.9f, p); p.setFakeBoldText(false); }
+        int trim = ((kit >> 16 & 255) + (kit >> 8 & 255) + (kit & 255)) > 560 ? shade(kit, 0.55f) : 0xFFF7F7F7;
+        // far arm, both legs, then the kit over them
+        arm(far, shX, shY, shZ, ax, ay, az, sx, sz, fx, fz, H, swA, cel, kit, skin, q.isKeeper());
+        leg(far, hipX, hipY, hipZ, ax, ay, az, sx, sz, fx, fz, H, swA, kA, lying, q.runPh, run, sock, skin);
+        leg(-far, hipX, hipY, hipZ, ax, ay, az, sx, sz, fx, fz, H, swA, kA, lying, q.runPh, run, sock, skin);
+        // shorts
+        cap(hipX + ax * 0.040f * H, hipY + ay * 0.040f * H, hipZ + az * 0.040f * H,
+            hipX - ax * 0.082f * H, hipY - ay * 0.082f * H, hipZ - az * 0.082f * H, 0.330f * k, shorts);
+        // shirt: waist, chest, shoulder line, collar
+        cap(hipX + ax * 0.035f * H, hipY + ay * 0.035f * H, hipZ + az * 0.035f * H, cstX, cstY, cstZ, 0.330f * k, kit);
+        cap(cstX, cstY, cstZ, shX, shY, shZ, 0.400f * k, kit);
+        cap(shX - sx * 0.155f * k, shY - ay * 0.010f * H, shZ - sz * 0.155f * k,
+            shX + sx * 0.155f * k, shY - ay * 0.010f * H, shZ + sz * 0.155f * k, 0.150f * k, kit);
+        cap(shX, shY, shZ, nkX, nkY, nkZ, 0.115f * k, trim);
+        // number on the back of the shirt
+        boolean back = depth(cstX + fx * 0.4f * k, cstZ + fz * 0.4f * k) > depth(cstX, cstZ);
+        float numY = gy + ay * 0.625f * H;
+        if (back && !lying && proj(cstX + fx * 0.22f * k, numY, cstZ + fz * 0.22f * k, P1)) {
+            float ts = worldToPx(0.34f * k, P1[2]);
+            if (ts > 9f) {
+                p.setStyle(Paint.Style.FILL); p.setTextAlign(Paint.Align.CENTER); p.setTextSize(ts); p.setFakeBoldText(true);
+                p.setShader(null); p.setColor(trim == 0xFFF7F7F7 ? 0xDD1A1A1A : 0xEEFFFFFF);
+                c.drawText(String.valueOf(q.num), P1[0], P1[1] + ts * 0.34f, p); p.setFakeBoldText(false);
+            }
         }
-        // near arm
-        arm(-far, neckX, neckY, neckZ, ax, ay, az, sx, sz, fx, fz, h, swA, cel, kit, skin, q.isKeeper());
-        // head: hair behind or in front depending on facing
-        boolean toCam = depth(headX + fx * 0.15f, headZ + fz * 0.15f) < depth(headX, headZ);
-        float hr = 0.38f * h;
-        if (proj(headX, headY, headZ, P1)) {
-            float hx = P1[0], hy = P1[1], rp = worldToPx(hr, P1[2]); float dZ = P1[2];
-            float fxp = 0, fyp = 0; if (proj(headX + fx * 0.14f * h, headY - 0.03f * h, headZ + fz * 0.14f * h, P2)) { fxp = P2[0] - hx; fyp = P2[1] - hy; }
+        arm(-far, shX, shY, shZ, ax, ay, az, sx, sz, fx, fz, H, swA, cel, kit, skin, q.isKeeper());
+        // head
+        boolean toCam = depth(hdX + fx * 0.1f * k, hdZ + fz * 0.1f * k) < depth(hdX, hdZ);
+        float hr = 0.113f * k;
+        if (proj(hdX, hdY, hdZ, P1)) {
+            float hx = P1[0], hy = P1[1], rp = worldToPx(hr, P1[2]);
+            float fxp = 0, fyp = 0; if (proj(hdX + fx * 0.06f * k, hdY - 0.01f * H, hdZ + fz * 0.06f * k, P2)) { fxp = P2[0] - hx; fyp = P2[1] - hy; }
+            int st = hairStyle > 0 ? hairStyle - 1 : (q.num + q.team) % 4;
             p.setStyle(Paint.Style.FILL);
-            if (!toCam) { skinHead(hx + fxp, hy + fyp, rp * 0.86f, skin); hairHead(hx, hy - rp * 0.04f, rp * 1.02f, hair); }
-            else { hairHead(hx - fxp * 0.2f, hy - rp * 0.08f, rp * 1.02f, hair); skinHead(hx + fxp, hy + fyp + rp * 0.06f, rp * 0.84f, skin);
-                float ex = rp * 0.3f, ey = hy + fyp - rp * 0.02f, er = rp * 0.15f;
+            if (!toCam) { skinHead(hx + fxp * 0.7f, hy + fyp * 0.7f, rp * 0.88f, skin); hairHead(hx, hy - rp * 0.05f, rp * 1.03f, hair); }
+            else {
+                hairHead(hx - fxp * 0.15f, hy - rp * 0.08f, rp * 1.03f, hair);
+                skinHead(hx + fxp, hy + fyp + rp * 0.05f, rp * 0.85f, skin);
+                float ex = rp * 0.30f, ey = hy + fyp - rp * 0.05f, er = rp * 0.15f;
                 p.setColor(0xFFFFFFFF); c.drawCircle(hx + fxp - ex, ey, er, p); c.drawCircle(hx + fxp + ex, ey, er, p);
-                p.setColor(0xFF1B1B1B); c.drawCircle(hx + fxp - ex + fxp * 0.05f, ey, er * 0.55f, p); c.drawCircle(hx + fxp + ex + fxp * 0.05f, ey, er * 0.55f, p);
-                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(1.5f, rp * 0.08f)); p.setColor(shade(skin, 0.5f));
-                c.drawLine(hx + fxp - ex * 1.5f, ey - er * 1.5f, hx + fxp - ex * 0.5f, ey - er * 1.7f, p); c.drawLine(hx + fxp + ex * 0.5f, ey - er * 1.7f, hx + fxp + ex * 1.5f, ey - er * 1.5f, p);
-                c.drawArc(hx + fxp - ex * 0.8f, hy + fyp + rp * 0.18f, hx + fxp + ex * 0.8f, hy + fyp + rp * 0.55f, 20, 140, false, p); p.setStyle(Paint.Style.FILL);
-                int st = hairStyle > 0 ? hairStyle - 1 : (q.num + q.team) % 4;
+                p.setColor(0xFF1B1B1B); c.drawCircle(hx + fxp - ex + fxp * 0.06f, ey, er * 0.55f, p); c.drawCircle(hx + fxp + ex + fxp * 0.06f, ey, er * 0.55f, p);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(1.2f, rp * 0.07f)); p.setColor(shade(skin, 0.5f));
+                c.drawLine(hx + fxp - ex * 1.5f, ey - er * 1.5f, hx + fxp - ex * 0.5f, ey - er * 1.7f, p);
+                c.drawLine(hx + fxp + ex * 0.5f, ey - er * 1.7f, hx + fxp + ex * 1.5f, ey - er * 1.5f, p);
+                c.drawArc(hx + fxp - ex * 0.8f, hy + fyp + rp * 0.20f, hx + fxp + ex * 0.8f, hy + fyp + rp * 0.55f, 20, 140, false, p);
+                p.setStyle(Paint.Style.FILL);
                 if (st == 3) { p.setColor(shade(hair, 0.9f)); c.drawArc(hx + fxp - rp * 0.7f, hy + fyp - rp * 0.1f, hx + fxp + rp * 0.7f, hy + fyp + rp * 0.95f, 10, 160, true, p); p.setColor(skin); c.drawArc(hx + fxp - rp * 0.45f, hy + fyp + rp * 0.15f, hx + fxp + rp * 0.45f, hy + fyp + rp * 0.6f, 0, 180, true, p); }
-                if (st == 2) { p.setColor(kit); c.drawRect(hx - rp * 0.95f, hy - rp * 0.5f, hx + rp * 0.95f, hy - rp * 0.22f, p); } }
-            if (!toCam && (hairStyle > 0 ? hairStyle - 1 : (q.num + q.team) % 4) == 2) { p.setColor(kit); c.drawRect(hx - rp * 0.95f, hy - rp * 0.5f, hx + rp * 0.95f, hy - rp * 0.22f, p); }
+            }
+            if (st == 2) { p.setColor(kit); c.drawRect(hx - rp * 0.95f, hy - rp * 0.52f, hx + rp * 0.95f, hy - rp * 0.26f, p); }
         }
-        if (q.frozen > 0 && q.frozen < 1e8f) cap(gx, gy + 0.2f, gz, gx + ax * 2.3f * h, gy + ay * 2.3f * h, gz + az * 2.3f * h, 1.45f * h, 0x77B3E5FC);
     }
     void skinHead(float x, float y, float r, int skin) {
         p.setShader(new RadialGradient(x - r * 0.3f, y - r * 0.3f, r * 1.4f, shade(skin, 1.15f), shade(skin, 0.78f), Shader.TileMode.CLAMP)); p.setColor(0xFFFFFFFF); c.drawCircle(x, y, r, p); p.setShader(null);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(1.5f, r * 0.12f)); p.setColor(shade(skin, 0.45f)); c.drawCircle(x, y, r, p); p.setStyle(Paint.Style.FILL);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(1.2f, r * 0.12f)); p.setColor(shade(skin, 0.45f)); c.drawCircle(x, y, r, p); p.setStyle(Paint.Style.FILL);
     }
     void hairHead(float x, float y, float r, int hair) {
         p.setColor(shade(hair, 1.0f)); c.drawArc(x - r, y - r, x + r, y + r, 180, 180, true, p);
         p.setColor(hair); c.drawCircle(x, y - r * 0.05f, r * 0.9f, p); p.setColor(shade(hair, 1.3f)); c.drawCircle(x - r * 0.25f, y - r * 0.4f, r * 0.3f, p);
     }
-    void leg(int sgn, float hipX, float hipY, float hipZ, float gx, float gy, float gz, float ax, float az, float sx, float sz, float fx, float fz, float h,
-             float swA, float kA, boolean lying, float ph, float run, int shorts, int sock, int skin) {
-        float hX = hipX + sx * 0.22f * h * sgn, hZ = hipZ + sz * 0.22f * h * sgn;
-        float fX2, fY2, fZ2;
-        if (lying) { fX2 = gx - ax * 0.9f * h + sx * 0.25f * h * sgn; fY2 = Math.max(0.2f, gy + 0.1f); fZ2 = gz - az * 0.9f * h + sz * 0.25f * h * sgn; }
+    void leg(int sgn, float hipX, float hipY, float hipZ, float ax, float ay, float az, float sx, float sz, float fx, float fz, float H,
+             float swA, float kA, boolean lying, float ph, float run, int sock, int skin) {
+        float k = H / PH;
+        float hX = hipX + sx * 0.105f * k * sgn, hZ = hipZ + sz * 0.105f * k * sgn;
+        float ftX, ftY, ftZ;
+        if (lying) { ftX = hipX - ax * 0.62f * k + sx * 0.11f * k * sgn; ftY = Math.max(0.10f, hipY * 0.35f); ftZ = hipZ - az * 0.62f * k + sz * 0.11f * k * sgn; }
         else {
-            float swing = (sgn < 0 ? -swA : swA) * 0.7f * h + (sgn > 0 ? kA * 1.2f * h : 0);
-            float lift = Math.max(0, (float) Math.cos(ph + (sgn < 0 ? 3.14f : 0))) * 0.4f * h * run + (sgn > 0 ? kA * 0.55f * h : 0);
-            fX2 = gx + fx * swing + sx * 0.22f * h * sgn; fY2 = gy + 0.22f * h + lift; fZ2 = gz + fz * swing + sz * 0.22f * h * sgn;
+            float swing = (sgn < 0 ? -swA : swA) * 0.34f * k + (sgn > 0 ? kA * 0.62f * k : 0);
+            float lift = Math.max(0, (float) Math.cos(ph + (sgn < 0 ? 3.14f : 0))) * 0.10f * k * run + (sgn > 0 ? kA * 0.24f * k : 0);
+            ftX = hipX + fx * swing + sx * 0.105f * k * sgn; ftY = Math.max(0.05f, hipY - 0.475f * H) + lift; ftZ = hipZ + fz * swing + sz * 0.105f * k * sgn;
         }
-        float kX = (hX + fX2) / 2 + fx * 0.14f * h, kY = (hipY + fY2) / 2 + 0.02f, kZ = (hZ + fZ2) / 2 + fz * 0.14f * h;
-        cap(hX, hipY, hZ, kX, kY, kZ, 0.40f * h, skin);
-        cap(hX, hipY, hZ, hX + (kX - hX) * 0.7f, hipY + (kY - hipY) * 0.7f, hZ + (kZ - hZ) * 0.7f, 0.46f * h, shorts);
-        cap(kX, kY, kZ, fX2, fY2, fZ2, 0.34f * h, sock);
-        cap(fX2, fY2 - 0.03f * h, fZ2, fX2 + fx * 0.42f * h, Math.max(0.1f, fY2 - 0.1f * h), fZ2 + fz * 0.42f * h, 0.30f * h, 0xFF1F1F1F);
+        float kX = (hX + ftX) / 2f + fx * 0.06f * k, kY = (hipY + ftY) / 2f, kZ = (hZ + ftZ) / 2f + fz * 0.06f * k;
+        cap(hX, hipY, hZ, kX, kY, kZ, 0.175f * k, skin);
+        cap(kX, kY, kZ, ftX, ftY, ftZ, 0.125f * k, skin);
+        cap(kX + (ftX - kX) * 0.06f, kY + (ftY - kY) * 0.06f, kZ + (ftZ - kZ) * 0.06f, ftX, ftY, ftZ, 0.135f * k, sock);
+        cap(ftX, ftY, ftZ, ftX + fx * 0.20f * k, Math.max(0.05f, ftY - 0.02f * k), ftZ + fz * 0.20f * k, 0.115f * k, 0xFF15161A);
     }
-    void arm(int sgn, float nX, float nY, float nZ, float ax, float ay, float az, float sx, float sz, float fx, float fz, float h, float swA, boolean cel, int kit, int skin, boolean gk) {
-        float shX2 = nX + sx * 0.46f * h * sgn - ax * 0.14f * h, shY2 = nY - ay * 0.14f * h, shZ2 = nZ + sz * 0.46f * h * sgn - az * 0.14f * h;
+    void arm(int sgn, float shX, float shY, float shZ, float ax, float ay, float az, float sx, float sz, float fx, float fz, float H, float swA, boolean cel, int kit, int skin, boolean gk) {
+        float k = H / PH;
+        float sX = shX + sx * 0.215f * k * sgn, sY = shY - ay * 0.01f * H, sZ = shZ + sz * 0.195f * k * sgn;
         float hx, hy, hz;
-        if (cel) { hx = shX2 + sx * 0.35f * h * sgn; hy = shY2 + 0.95f * h; hz = shZ2 + sz * 0.35f * h * sgn; }
-        else { float sw = (sgn < 0 ? swA : -swA) * 0.5f * h; hx = shX2 + sx * 0.12f * h * sgn + fx * sw - ax * 0.8f * h; hy = shY2 - ay * 0.8f * h; hz = shZ2 + sz * 0.12f * h * sgn + fz * sw - az * 0.8f * h; }
-        float ex = (shX2 + hx) / 2 + fx * 0.1f * h, ey = (shY2 + hy) / 2, ez = (shZ2 + hz) / 2 + fz * 0.1f * h;
-        cap(shX2, shY2, shZ2, ex, ey, ez, 0.30f * h, kit);
-        cap(ex, ey, ez, hx, hy, hz, 0.22f * h, skin);
-        ball3(hx, hy, hz, gk ? 0.2f * h : 0.15f * h, gk ? 0xFFFFEE58 : skin, shade(gk ? 0xFFFFEE58 : skin, 0.5f));
+        if (cel) { hx = sX + sx * 0.20f * k * sgn; hy = sY + 0.60f * k; hz = sZ + sz * 0.20f * k * sgn; }
+        else {
+            float swing = (sgn < 0 ? swA : -swA) * 0.26f * k;
+            hx = sX + fx * swing - ax * 0.52f * k + sx * 0.03f * k * sgn;
+            hy = sY - ay * 0.52f * k;
+            hz = sZ + fz * swing - az * 0.52f * k + sz * 0.03f * k * sgn;
+        }
+        float eX = (sX + hx) / 2f + fx * 0.05f * k, eY = (sY + hy) / 2f, eZ = (sZ + hz) / 2f + fz * 0.05f * k;
+        cap(sX, sY, sZ, sX + (eX - sX) * 0.45f, sY + (eY - sY) * 0.45f, sZ + (eZ - sZ) * 0.45f, 0.120f * k, kit);
+        cap(sX + (eX - sX) * 0.40f, sY + (eY - sY) * 0.40f, sZ + (eZ - sZ) * 0.40f, eX, eY, eZ, 0.100f * k, skin);
+        cap(eX, eY, eZ, hx, hy, hz, 0.090f * k, skin);
+        ball3(hx, hy, hz, 0.055f * k, gk ? 0xFFFFEE58 : skin, shade(gk ? 0xFFFFEE58 : skin, 0.5f));
     }
-
-    // ---------- ball ----------
     static float[] BV;
     static void initBall() { if (BV != null) return; float t = (float) ((1 + Math.sqrt(5)) / 2);
         float[][] v = {{-1, t, 0}, {1, t, 0}, {-1, -t, 0}, {1, -t, 0}, {0, -1, t}, {0, 1, t}, {0, -1, -t}, {0, 1, -t}, {t, 0, -1}, {t, 0, 1}, {-t, 0, -1}, {-t, 0, 1}};
@@ -323,10 +344,10 @@ public class Render3D {
     static final int[] BALL_B = {0xFF2B363C, 0xFFB71C1C, 0xFF0277BD, 0xFF8D6E00};
     void ball(Canvas cv, Paint pp, Path pa, Sim.Ball b, int skin) {
         c = cv; p = pp; path = pa; initBall();
-        float R = 0.52f; float bx = b.x, by = R + Math.max(0, b.z), bz = b.y;
+        float R = 0.115f; float bx = b.x, by = R + Math.max(0, b.z), bz = b.y;
         if (b.owner != null) { bx = b.owner.x + b.owner.fx * 1.0f; bz = b.owner.y + b.owner.fy * 1.0f; by = R; }
         shadow(bx, bz, R * (1.3f - Math.min(0.7f, b.z * 0.05f)), R * 0.8f, 0x66000000);
-        ring(bx, bz, 1.55f, 0.16f, b.z > 1.5f ? 0xCCFFEB3B : 0x99FFFFFF);
+        ring(bx, bz, 0.85f, 0.10f, b.z > 1.5f ? 0xCCFFEB3B : 0x99FFFFFF);
         if (b.z > 1.2f) line3(bx, 0.05f, bz, bx, by - R, bz, 2f, 0x77FFFFFF);
         if (!proj(bx, by, bz, P1)) return; float rp = worldToPx(R, P1[2]); float x = P1[0], y = P1[1];
         p.setStyle(Paint.Style.FILL); p.setShader(new RadialGradient(x - rp * 0.3f, y - rp * 0.35f, rp * 1.5f, 0xFFFFFFFF, shade(BALL_A[skin % 4], 0.62f), Shader.TileMode.CLAMP)); p.setColor(0xFFFFFFFF); c.drawCircle(x, y, rp, p); p.setShader(null);
