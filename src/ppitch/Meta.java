@@ -38,6 +38,17 @@ public class Meta {
     public static final String[] BALL_NAME = {"كلاسيك", "ناري", "جليدي", "ذهبي"};
     public static final int MAX_LV = 10;
 
+    /** Opponent kit colour that stays readable against the player's chosen kit. */
+    public int oppKit(int oppIdx) {
+        int c = LADDER[oppIdx].color, u = KIT_COLOR[kit()];
+        int dr = ((c >> 16) & 255) - ((u >> 16) & 255), dg = ((c >> 8) & 255) - ((u >> 8) & 255), db = (c & 255) - (u & 255);
+        if ((float) Math.sqrt(dr * dr + dg * dg + db * db) < 135f) {
+            float lum = 0.299f * ((u >> 16) & 255) + 0.587f * ((u >> 8) & 255) + 0.114f * (u & 255);
+            return lum > 120f ? 0xFF16181D : 0xFFF2F2F2;
+        }
+        return c;
+    }
+
     public static class Opp { public String name; public int color; public int boss; public Opp(String n, int c, int b) { name = n; color = c; boss = b; } }
     public static final Opp[] LADDER = {
         new Opp("نجوم الحي", 0xFFE8344E, 0), new Opp("أسود الشارع", 0xFFF28C28, 0), new Opp("فرسان الرمل", 0xFFC9A227, 0),
@@ -67,7 +78,7 @@ public class Meta {
     public boolean music() { return kv.get("music", 1) == 1; }
     public boolean sfx() { return kv.get("sfx", 1) == 1; }
     public boolean vib() { return kv.get("vib", 1) == 1; }
-    public static final String[] CAM_NAMES = {"بث تلفزيوني", "قريبة", "خلف المرمى"};
+    public static final String[] CAM_NAMES = {"خلف الكرة", "قريبة", "خلف المرمى"};
     public int pskin() { return kv.get("pskin", 0); }
     public void cyclePskin() { kv.put("pskin", (pskin() + 1) % 6); kv.commit(); }
     public int phair() { return kv.get("phair", 0); }

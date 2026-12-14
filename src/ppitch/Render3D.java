@@ -13,6 +13,7 @@ import java.util.Random;
 public class Render3D {
     int vw, vh; float focal, cx0, cy0, zoom = 1f, shX, shY;
     float camX, camY, camZ;
+    float flX = 30f, flZ = 30f;   // smoothed follow point for the behind-the-ball camera
     float rX, rZ, uX, uY, uZ, fX, fY, fZ;
     float smX = 50, smZ = 30; int view; float hfX, hfZ;
     Canvas c; Paint p; Path path;
@@ -28,9 +29,18 @@ public class Render3D {
         float wantZ = Sim.clamp(30f + (bz - 30f) * 0.30f, 24f, 36f);
         float k = Math.min(1f, dt * 4.5f);
         smX += (want - smX) * k; smZ += (wantZ - smZ) * k;
+        float kf = Math.min(1f, dt * 5f);
+        flX += (Sim.clamp(bx, 6f, 96f) - flX) * kf;
+        flZ += (Sim.clamp(bz, 8f, 52f) - flZ) * kf;
         if (view == 1) { camX = smX; camY = 11.5f; camZ = -17f; lookAt(smX, 0.5f, smZ + 4f); }
         else if (view == 2) { float cz = 30f + (smZ - 30f) * 0.25f; camX = -30f + (smX - 50f) * 0.15f; camY = 21f; camZ = cz; lookAt(56f + (smX - 50f) * 0.3f, 0f, cz); }
-        else { camX = smX; camY = 16.5f; camZ = -26f; lookAt(smX, 0.5f, smZ + 9f); }
+        else {
+            // behind the ball, looking down the pitch: the goal you attack stays on screen
+            camX = Sim.clamp(flX - 30f, -30f, 62f);
+            camY = 11.5f + Sim.clamp((flX - camX) / 50f, 0f, 1f) * 4.5f;
+            camZ = 30f + (flZ - 30f) * 0.55f;
+            lookAt(flX + 10f, 1.1f, 30f + (flZ - 30f) * 0.9f);
+        }
         zoom += (zoomT - zoom) * Math.min(1f, dt * 6f);
         shX = shakeX; shY = shakeY;
     }
@@ -313,7 +323,7 @@ public class Render3D {
     static final int[] BALL_B = {0xFF2B363C, 0xFFB71C1C, 0xFF0277BD, 0xFF8D6E00};
     void ball(Canvas cv, Paint pp, Path pa, Sim.Ball b, int skin) {
         c = cv; p = pp; path = pa; initBall();
-        float R = 1.0f; float bx = b.x, by = R + Math.max(0, b.z), bz = b.y;
+        float R = 0.52f; float bx = b.x, by = R + Math.max(0, b.z), bz = b.y;
         if (b.owner != null) { bx = b.owner.x + b.owner.fx * 1.0f; bz = b.owner.y + b.owner.fy * 1.0f; by = R; }
         shadow(bx, bz, R * (1.3f - Math.min(0.7f, b.z * 0.05f)), R * 0.8f, 0x66000000);
         ring(bx, bz, 1.55f, 0.16f, b.z > 1.5f ? 0xCCFFEB3B : 0x99FFFFFF);

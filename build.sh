@@ -10,6 +10,10 @@ javac -encoding UTF-8 -source 8 -target 8 -bootclasspath $AJ -d out/apk/classes 
 $BT/d8 --release --lib $AJ --min-api 24 --output out/apk out/apk/classes/ppitch/*.class
 cd out/apk && cp base.apk unsigned.apk && zip -q -j unsigned.apk classes.dex && cd ../..
 $BT/zipalign -f 4 out/apk/unsigned.apk out/apk/aligned.apk
-[ -f release.keystore ] || keytool -genkeypair -keystore release.keystore -storepass novyra-pp-2026 -keypass novyra-pp-2026 -alias pp -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Novyra, O=Novyra" >/dev/null 2>&1
-$BT/apksigner sign --ks release.keystore --ks-pass pass:novyra-pp-2026 --key-pass pass:novyra-pp-2026 --out PowerPitch-v0.16.apk out/apk/aligned.apk
-$BT/apksigner verify PowerPitch-v0.16.apk && ls -la PowerPitch-v0.16.apk
+# Sign with the shared Novyra Games release key (kept outside the repo; never generate a new one,
+# a fresh key makes every future build unable to install over the previous one).
+KS=${PP_KEYSTORE:-$HOME/work/novyra-games.keystore}
+[ -f "$KS" ] || { echo "missing release keystore: $KS" >&2; exit 1; }
+OUT=PowerPitch-v0.17.apk
+$BT/apksigner sign --ks "$KS" --ks-pass pass:novyragames --key-pass pass:novyragames --out $OUT out/apk/aligned.apk
+$BT/apksigner verify --print-certs $OUT | head -3 && ls -la $OUT

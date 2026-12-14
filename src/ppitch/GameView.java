@@ -542,7 +542,7 @@ public class GameView extends View {
         for (Object o : ents) {
             if (o instanceof Sim.Player) {
                 Sim.Player q = (Sim.Player) o; int ti = q.team;
-                int kit = ti == 0 ? Meta.KIT_COLOR[meta.kit()] : Meta.LADDER[oppIdx].color;
+                int kit = ti == 0 ? Meta.KIT_COLOR[meta.kit()] : meta.oppKit(oppIdx);
                 int shorts = ti == 0 ? 0xFFFAFAFA : dark(kit, 0.45f); int sock = ti == 0 ? dark(kit, 0.8f) : 0xFFFFFFFF;
                 if (q.isKeeper()) { kit = ti == 0 ? 0xFFFFC400 : 0xFF69F0AE; shorts = 0xFF263238; sock = 0xFF263238; }
                 int seed = q.num * 5 + q.team * 3;
