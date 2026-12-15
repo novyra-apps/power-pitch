@@ -327,14 +327,14 @@ public class GameView extends View {
         bg(); header("كأس القوى");
         int st = meta.cupStage();
         if (st < 0) {
-            float x = W * 0.06f, w = W * 0.88f;
-            card(x, S() * 0.20f, w, S() * 0.34f, CARD);
-            line("بطولة خروج المغلوب · 8 فرق", W / 2, S() * 0.27f, w * 0.86f, S() * 0.032f, 0xFFFFFFFF, Paint.Align.CENTER);
-            line("ربع النهائي، نصف النهائي، ثم النهائي", W / 2, S() * 0.33f, w * 0.86f, S() * 0.026f, MUTED, Paint.Align.CENTER);
-            line("الفائز بالنهائي يحصل على كأس وصندوق ذهبي", W / 2, S() * 0.39f, w * 0.86f, S() * 0.026f, 0xFFFFD54F, Paint.Align.CENTER);
+            float w = W * 0.62f, x = (W - w) / 2f;
+            card(x, S() * 0.20f, w, S() * 0.36f, CARD);
+            line("بطولة خروج المغلوب · 8 فرق", W / 2, S() * 0.275f, w * 0.88f, S() * 0.034f, TEXT, Paint.Align.CENTER);
+            line("ربع النهائي، نصف النهائي، ثم النهائي", W / 2, S() * 0.345f, w * 0.88f, S() * 0.028f, MUTED, Paint.Align.CENTER);
+            line("الفائز بالنهائي يحصل على كأس وصندوق ذهبي", W / 2, S() * 0.415f, w * 0.88f, S() * 0.028f, COIN, Paint.Align.CENTER);
             int cups = meta.kv.get("cups", 0);
-            line(cups > 0 ? "كؤوس فزت بها: " + cups : "لم تفز بكأس بعد", W / 2, S() * 0.46f, w * 0.86f, S() * 0.026f, cups > 0 ? 0xFF81C784 : MUTED, Paint.Align.CENTER);
-            button("ابدأ الكأس", W * 0.22f, S() * 0.62f, W * 0.56f, S() * 0.095f, GREEN, new Runnable() { public void run() { click(new Runnable() { public void run() { meta.cupStart(); } }); } });
+            line(cups > 0 ? "كؤوس فزت بها: " + cups : "لم تفز بكأس بعد", W / 2, S() * 0.495f, w * 0.88f, S() * 0.028f, cups > 0 ? ACCENT : MUTED, Paint.Align.CENTER);
+            button("ابدأ الكأس", (W - w * 0.56f) / 2f, S() * 0.63f, w * 0.56f, S() * 0.095f, ACCENT, new Runnable() { public void run() { click(new Runnable() { public void run() { meta.cupStart(); } }); } });
             return;
         }
         int[] b = meta.cupBracket();
@@ -903,39 +903,41 @@ public class GameView extends View {
     // ---------------- RESULT ----------------
     void drawResult() {
         bg(); Meta.Result r = result; if (r == null) return;
-        float cw = W * 0.88f, ch = H * 0.72f, cx = (W - cw) / 2, cy = H * 0.11f;
-        card(cx, cy, cw, ch, 0xF2131B27);
+        float S2 = S(), g = S2 * 0.022f;
+        float cw = W * 0.72f, ch = S2 * 0.80f, cx = (W - cw) / 2, cy = (H - ch) / 2;
+        card(cx, cy, cw, ch, CARD);
         String t = r.win ? "فوز" : r.draw ? "تعادل" : "خسارة";
-        int tc = r.win ? GOLD : r.draw ? MUTED : 0xFFFF8A80;
-        text(t, cx + cw / 2, cy + H * 0.095f, H * 0.085f, tc, Paint.Align.CENTER);
-        text(r.goalsFor + " - " + r.goalsAgainst, cx + cw / 2, cy + H * 0.215f, H * 0.095f, 0xFFFFFFFF, Paint.Align.CENTER);
-        text(mode == 1 ? "تحدّي" : Meta.LADDER[oppIdx].name.replace(" (زعيم)", ""), cx + cw / 2, cy + H * 0.258f, H * 0.026f, MUTED, Paint.Align.CENTER);
-        // reward rows
-        float ry = cy + H * 0.315f, rh = H * 0.070f, rw = cw * 0.84f, rx = cx + cw * 0.08f;
-        card(rx, ry, rw, rh, 0xFF0E1B2E);
-        p.setColor(GOLD); c.drawCircle(rx + rh * 0.55f, ry + rh * 0.5f, rh * 0.26f, p);
-        text("+" + r.coins, rx + rh * 1.05f, ry + rh * 0.66f, rh * 0.40f, 0xFFFFE082, Paint.Align.LEFT);
-        line((r.trophyDelta >= 0 ? "+" : "") + r.trophyDelta + " كأس", rx + rw - rh * 0.3f, ry + rh * 0.66f, rw * 0.4f, rh * 0.40f, 0xFFB3E5FC, Paint.Align.RIGHT);
-        if (mode == 1) text(r.win ? "أنجزت التحدي" : "حاول مجدداً", cx + cw / 2, ry + rh + H * 0.045f, H * 0.028f, 0xFF80DEEA, Paint.Align.CENTER);
+        int tc = r.win ? ACCENT : r.draw ? MUTED : DANGER;
+        text(t, cx + cw / 2, cy + S2 * 0.105f, S2 * 0.085f, tc, Paint.Align.CENTER);
+        text(r.goalsFor + " - " + r.goalsAgainst, cx + cw / 2, cy + S2 * 0.245f, S2 * 0.100f, TEXT, Paint.Align.CENTER);
+        text(mode == 1 ? "تحدّي" : Meta.LADDER[oppIdx].name.replace(" (زعيم)", ""), cx + cw / 2, cy + S2 * 0.310f, S2 * 0.030f, MUTED, Paint.Align.CENTER);
+        float ry = cy + S2 * 0.375f, rh = S2 * 0.085f, rw = cw * 0.86f, rx = cx + cw * 0.07f;
+        card(rx, ry, rw, rh, CARD2);
+        p.setColor(COIN); c.drawCircle(rx + rh * 0.55f, ry + rh * 0.5f, rh * 0.26f, p);
+        text("+" + r.coins, rx + rh * 1.05f, ry + rh * 0.66f, rh * 0.42f, COIN, Paint.Align.LEFT);
+        line((r.trophyDelta >= 0 ? "+" : "") + r.trophyDelta + " كأس", rx + rw - rh * 0.35f, ry + rh * 0.66f, rw * 0.4f, rh * 0.42f, TEXT, Paint.Align.RIGHT);
+        float yy = ry + rh + S2 * 0.055f;
+        if (mode == 1) { text(r.win ? "أنجزت التحدي" : "حاول مجدداً", cx + cw / 2, yy, S2 * 0.032f, r.win ? ACCENT : MUTED, Paint.Align.CENTER); yy += S2 * 0.045f; }
         if (r.chestCards != null) {
-            float yy = ry + rh + H * 0.038f;
             String[] tier = {"صندوق برونزي", "صندوق فضي", "صندوق ذهبي"};
-            text(tier[r.chestTier], cx + cw / 2, yy, H * 0.026f, 0xFF80DEEA, Paint.Align.CENTER);
+            text(tier[r.chestTier], cx + cw / 2, yy, S2 * 0.028f, MUTED, Paint.Align.CENTER);
             int[] cnt = new int[12]; for (int x : r.chestChars) cnt[x]++;
             StringBuilder sb = new StringBuilder(); for (int i = 0; i < 12; i++) if (cnt[i] > 0) sb.append(Meta.CHARS[i].name).append(" ×").append(cnt[i]).append("   ");
-            line(sb.toString(), cx + cw / 2, yy + H * 0.040f, cw * 0.84f, H * 0.026f, 0xFFFFFFFF, Paint.Align.CENTER);
-            if (r.unlockedNext && mode == 0) text("فتحتَ الخصم التالي", cx + cw / 2, yy + H * 0.080f, H * 0.028f, 0xFF81C784, Paint.Align.CENTER);
+            line(sb.toString(), cx + cw / 2, yy + S2 * 0.045f, cw * 0.86f, S2 * 0.028f, TEXT, Paint.Align.CENTER);
+            if (r.unlockedNext && mode == 0) text("فتحتَ الخصم التالي", cx + cw / 2, yy + S2 * 0.090f, S2 * 0.030f, ACCENT, Paint.Align.CENTER);
         }
-        float bw = cw * 0.42f, bh = H * 0.066f, by = cy + ch - H * 0.155f;
+        float bh = S2 * 0.095f, bw = (cw - 2 * g - 2 * (S2 * 0.035f)) / 3f, by = cy + ch - S2 * 0.055f - bh;
+        float bx = cx + S2 * 0.035f;
         boolean hasNext = mode != 2 && r.win && ((mode == 0 && oppIdx < Meta.LADDER.length - 1) || (mode == 1 && chalIdx < Meta.CHALS.length - 1));
         if (hasNext) {
-            button("التالي", cx + cw * 0.06f, by, bw, bh, GREEN, new Runnable() { public void run() { click(new Runnable() { public void run() { if (mode == 1) startChallenge(chalIdx + 1); else startMatch(oppIdx + 1); } }); } });
-            button("إعادة", cx + cw * 0.52f, by, bw, bh, 0xFF1A2433, new Runnable() { public void run() { click(new Runnable() { public void run() { restart(); } }); } });
+            button("التالي", bx, by, bw, bh, ACCENT, new Runnable() { public void run() { click(new Runnable() { public void run() { if (mode == 1) startChallenge(chalIdx + 1); else startMatch(oppIdx + 1); } }); } });
+            button("إعادة", bx + bw + g, by, bw, bh, CARD2, new Runnable() { public void run() { click(new Runnable() { public void run() { restart(); } }); } });
+            button("القائمة", bx + 2 * (bw + g), by, bw, bh, CARD2, new Runnable() { public void run() { click(new Runnable() { public void run() { screen = S_MENU; } }); } });
         } else {
-            button(mode == 2 ? "الكأس" : "إعادة", cx + cw * 0.06f, by, bw, bh, mode == 2 ? GOLD : GREEN, new Runnable() { public void run() { click(new Runnable() { public void run() { if (mode == 2) screen = S_CUP; else restart(); } }); } });
-            button("المسيرة", cx + cw * 0.52f, by, bw, bh, 0xFF1A2433, new Runnable() { public void run() { click(new Runnable() { public void run() { screen = mode == 1 ? S_CHALS : S_LADDER; } }); } });
+            button(mode == 2 ? "الكأس" : "إعادة", bx, by, bw, bh, ACCENT, new Runnable() { public void run() { click(new Runnable() { public void run() { if (mode == 2) screen = S_CUP; else restart(); } }); } });
+            button("المسيرة", bx + bw + g, by, bw, bh, CARD2, new Runnable() { public void run() { click(new Runnable() { public void run() { screen = mode == 1 ? S_CHALS : S_LADDER; } }); } });
+            button("القائمة", bx + 2 * (bw + g), by, bw, bh, CARD2, new Runnable() { public void run() { click(new Runnable() { public void run() { screen = S_MENU; } }); } });
         }
-        button("القائمة", cx + cw * 0.29f, by + bh + H * 0.016f, cw * 0.42f, bh * 0.82f, 0xFF1A2433, new Runnable() { public void run() { click(new Runnable() { public void run() { screen = S_MENU; } }); } });
         for (Part q : parts) { p.setColor(q.c); c.drawRect(q.x, q.y, q.x + q.size, q.y + q.size * 0.6f, p); }
     }
 
