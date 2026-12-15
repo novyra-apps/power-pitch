@@ -84,13 +84,13 @@ public class GameView extends View {
         p.setShader(new LinearGradient(0, 0, 0, H, 0xFF0A0F17, 0xFF0D141E, Shader.TileMode.CLAMP)); p.setColor(0xFFFFFFFF); c.drawRect(0, 0, W, H, p); p.setShader(null);
     }
     void header(String title) {
-        float bh = H * 0.062f, by = H * 0.028f, bcx = W * 0.045f + bh * 0.5f, bcy = by + bh * 0.5f;
+        float S2 = S(), bh = S2 * 0.115f, by = S2 * 0.045f, bcx = S2 * 0.045f + bh * 0.5f, bcy = by + bh * 0.5f;
         p.setShader(null); p.setColor(CARD); c.drawCircle(bcx, bcy, bh * 0.5f, p);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(2f, H * 0.0016f)); p.setColor(EDGE); c.drawCircle(bcx, bcy, bh * 0.5f, p); p.setStyle(Paint.Style.FILL);
         path.reset(); path.moveTo(bcx + bh * 0.12f, bcy - bh * 0.17f); path.lineTo(bcx - bh * 0.10f, bcy); path.lineTo(bcx + bh * 0.12f, bcy + bh * 0.17f); path.close();
         p.setColor(TEXT); c.drawPath(path, p);
-        btns.add(new Btn(new RectF(W * 0.045f, by, W * 0.045f + bh * 1.4f, by + bh), new Runnable() { public void run() { click(new Runnable() { public void run() { screen = S_MENU; } }); } }));
-        line(title, W * 0.045f + bh * 1.55f, H * 0.075f, W * 0.34f, H * 0.031f, TEXT, Paint.Align.LEFT);
+        btns.add(new Btn(new RectF(S2 * 0.045f, by, S2 * 0.045f + bh * 1.4f, by + bh), new Runnable() { public void run() { click(new Runnable() { public void run() { screen = S_MENU; } }); } }));
+        line(title, S2 * 0.045f + bh * 1.55f, by + bh * 0.66f, S2 * 0.55f, S2 * 0.058f, TEXT, Paint.Align.LEFT);
         currency();
     }
     void currency() {
@@ -256,22 +256,22 @@ public class GameView extends View {
     }
     void drawChals() {
         bg(); header("التحديات");
-        float x = W * 0.045f, w = W * 0.91f, h = H * 0.0745f, y = H * 0.132f;
+        float S2 = S(), M = S2 * 0.045f, gx2 = S2 * 0.03f, w = (W - 2 * M - gx2) / 2f, h = S2 * 0.122f, y = S2 * 0.19f;
         int doneCount = 0;
         for (int i = 0; i < Meta.CHALS.length; i++) {
             final int ci = i; Meta.Chal k = Meta.CHALS[i]; boolean done = meta.chalDone(i); if (done) doneCount++;
-            float ry = y + i * (h + H * 0.0052f);
-            card(x, ry, w, h, done ? 0xFF12301F : CARD);
-            float r = h * 0.27f, bcx = x + W * 0.055f, bcy = ry + h * 0.36f;
+            int col = i / 5, row = i % 5; float rx = (col == 0) ? (W - M - w) : M; float ry = y + row * (h + S2 * 0.015f);
+            card(rx, ry, w, h, done ? 0xFF12301F : CARD);
+            float r = h * 0.27f, bcx = rx + h * 0.46f, bcy = ry + h * 0.36f;
             p.setColor(done ? 0xFF2E7D32 : 0xFFE64A19); c.drawCircle(bcx, bcy, r, p);
             text(done ? "✓" : String.valueOf(i + 1), bcx, bcy + r * 0.34f, r * 1.05f, 0xFFFFFFFF, Paint.Align.CENTER);
-            line("+" + k.coins, bcx, ry + h * 0.83f, W * 0.115f, h * 0.19f, 0xFFFFD54F, Paint.Align.CENTER);
-            float tx = x + w - W * 0.03f, tw = w - W * 0.24f;
+            line("+" + k.coins, bcx, ry + h * 0.84f, h * 0.9f, h * 0.20f, COIN, Paint.Align.CENTER);
+            float tx = rx + w - h * 0.30f, tw = w - h * 1.1f;
             line(k.name, tx, ry + h * 0.38f, tw, h * 0.26f, done ? 0xFF9CCC65 : 0xFFFFFFFF, Paint.Align.RIGHT);
             wrapR(k.desc, tx, ry + h * 0.68f, tw, h * 0.20f, 0xFF8FB6DA, h * 0.235f);
-            btns.add(new Btn(new RectF(x, ry, x + w, ry + h), new Runnable() { public void run() { click(new Runnable() { public void run() { startChallenge(ci); } }); } }));
+            btns.add(new Btn(new RectF(rx, ry, rx + w, ry + h), new Runnable() { public void run() { click(new Runnable() { public void run() { startChallenge(ci); } }); } }));
         }
-        line("أنجزت " + doneCount + " من " + Meta.CHALS.length, W / 2, H * 0.955f, W * 0.7f, H * 0.021f, MUTED, Paint.Align.CENTER);
+        line("أنجزت " + doneCount + " من " + Meta.CHALS.length, W / 2, H - S2 * 0.05f, W * 0.6f, S2 * 0.032f, MUTED, Paint.Align.CENTER);
     }
     void wrap(String s, float cx, float y, float maxW, float size, int col) {
         tp.setTextSize(size); String[] w = s.split(" "); StringBuilder line = new StringBuilder(); float ly = y;
@@ -282,37 +282,38 @@ public class GameView extends View {
     void drawLadder() {
         bg(); header("المسيرة");
         int open = meta.ladderOpen();
-        float y0 = H * 0.135f, rowH = H * 0.0555f, gap = H * 0.0075f, x = W * 0.045f, w = W * 0.91f;
+        float S2 = S(), M = S2 * 0.045f, gx2 = S2 * 0.03f, gy2 = S2 * 0.014f;
+        float colW = (W - 2 * M - gx2) / 2f, rowH = S2 * 0.102f, y0 = S2 * 0.185f;
         for (int i = 0; i < 12; i++) {
             final int idx = i; Meta.Opp o = Meta.LADDER[i]; boolean unlocked = i <= open, done = i < open;
-            float y = y0 + i * (rowH + gap);
-            card(x, y, w, rowH, unlocked ? 0xF2132138 : 0xF010161F);
-            float bcx = x + rowH * 0.62f, bcy = y + rowH * 0.5f;
-            p.setColor(unlocked ? o.color : 0xFF39404B); c.drawCircle(bcx, bcy, rowH * 0.34f, p);
-            text(String.valueOf(i + 1), bcx, bcy + rowH * 0.12f, rowH * 0.34f, 0xFFFFFFFF, Paint.Align.CENTER);
-            line(o.name.replace(" (زعيم)", ""), bcx + rowH * 0.5f, y + rowH * 0.45f, w * 0.44f, rowH * 0.34f, unlocked ? 0xFFFFFFFF : 0xFF7C8798, Paint.Align.LEFT);
-            line(Sim.Arena.of(i).name, bcx + rowH * 0.5f, y + rowH * 0.76f, w * 0.40f, rowH * 0.24f, unlocked ? MUTED : 0xFF5A6371, Paint.Align.LEFT);
-            String st = done ? "✓" : (unlocked ? "العب" : "مقفل");
-            int stc = done ? 0xFF22C55E : (unlocked ? GOLD : 0xFF6B7482);
-            line(st, x + w - rowH * 0.30f, y + rowH * 0.60f, rowH * 0.9f, rowH * 0.30f, stc, Paint.Align.RIGHT);
-            if (o.boss > 0) line("زعيم", x + w - rowH * 0.30f, y + rowH * 0.86f, rowH * 0.9f, rowH * 0.22f, 0xFFFF8A65, Paint.Align.RIGHT);
-            if (unlocked) btns.add(new Btn(new RectF(x, y, x + w, y + rowH), new Runnable() { public void run() { click(new Runnable() { public void run() { startMatch(idx); } }); } }));
+            int col = i / 6, row = i % 6;
+            float x = (col == 0) ? (W - M - colW) : M, y = y0 + row * (rowH + gy2);
+            card(x, y, colW, rowH, unlocked ? CARD : 0xFF0E141D);
+            float br = rowH * 0.30f, bcx = x + colW - rowH * 0.42f, bcy = y + rowH * 0.42f;
+            p.setColor(unlocked ? o.color : 0xFF39404B); c.drawCircle(bcx, bcy, br, p);
+            text(String.valueOf(i + 1), bcx, bcy + br * 0.36f, br * 1.05f, 0xFFFFFFFF, Paint.Align.CENTER);
+            float tx = bcx - br - S2 * 0.03f, tw = colW - rowH * 0.9f - S2 * 0.22f;
+            line(o.name.replace(" (زعيم)", ""), tx, y + rowH * 0.44f, tw, rowH * 0.34f, unlocked ? TEXT : 0xFF7C8798, Paint.Align.RIGHT);
+            line(Sim.Arena.of(i).name, tx, y + rowH * 0.78f, tw, rowH * 0.24f, unlocked ? MUTED : 0xFF5A6371, Paint.Align.RIGHT);
+            boolean boss = o.boss > 0 && !done;
+            line(boss ? "زعيم" : (done ? "أُنجز" : (unlocked ? "العب" : "مقفل")), x + S2 * 0.04f, y + rowH * 0.60f, S2 * 0.18f, rowH * 0.26f, boss ? 0xFFFF8A65 : (unlocked ? ACCENT : 0xFF6B7482), Paint.Align.LEFT);
+            if (unlocked) btns.add(new Btn(new RectF(x, y, x + colW, y + rowH), new Runnable() { public void run() { click(new Runnable() { public void run() { startMatch(idx); } }); } }));
         }
-        line("الفوز يفتح الخصم التالي ويمنحك صندوقاً.", W / 2, H * 0.955f, W * 0.86f, H * 0.023f, MUTED, Paint.Align.CENTER);
+        line("الفوز يفتح الخصم التالي ويمنحك صندوقاً.", W / 2, H - S2 * 0.06f, W * 0.6f, S2 * 0.032f, MUTED, Paint.Align.CENTER);
     }
 
     // ---------------- CUP ----------------
     void teamBox(float x, float y, float w, float h, int ladderIdx, boolean you, boolean alive, boolean hl) {
         panel(x, y, w, h, hl ? 0xFF2E5E9E : (alive ? 0xFF1B2A44 : 0xFF222733));
         if (hl) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3); p.setColor(0xFFFFD54F); rf.set(x, y, x + w, y + h); c.drawRoundRect(rf, h * 0.2f, h * 0.2f, p); p.setStyle(Paint.Style.FILL); }
-        int col = you ? Meta.KIT_COLOR[meta.kit()] : (ladderIdx >= 0 ? Meta.LADDER[ladderIdx].color : 0xFF555555);
-        if (you) crest(x + h * 0.5f, y + h / 2, h * 0.34f, meta.crest(), col); else { p.setColor(alive ? col : 0xFF555555); c.drawCircle(x + h * 0.5f, y + h / 2, h * 0.3f, p); }
+        int col = you ? Meta.KIT_COLOR[meta.kit()] : (ladderIdx >= 0 ? Meta.LADDER[ladderIdx].color : 0xFF2A3546);
+        if (you) crest(x + h * 0.5f, y + h / 2, h * 0.34f, meta.crest(), col); else { p.setColor(alive ? col : 0xFF2A3546); c.drawCircle(x + h * 0.5f, y + h / 2, h * 0.3f, p); }
         String nm = you ? meta.teamName() : (ladderIdx >= 0 ? Meta.LADDER[ladderIdx].name.replace(" (زعيم)", "") : "؟");
         text(nm, x + w - h * 0.2f, y + h * 0.64f, fit(nm, w - h * 1.1f, h * 0.4f), alive ? 0xFFFFFFFF : 0xFF8A93A3, Paint.Align.RIGHT);
     }
     void cupPair(float x, float yc, float bw, float bh, int top, boolean topYou, boolean topAlive, boolean topHl,
                  int bot, boolean botYou, boolean botAlive, boolean botHl) {
-        float y1 = yc - bh - H * 0.004f, y2 = yc + H * 0.004f;
+        float y1 = yc - bh - S() * 0.004f, y2 = yc + S() * 0.004f;
         teamBox(x, y1, bw, bh, top, topYou, topAlive, topHl);
         teamBox(x, y2, bw, bh, bot, botYou, botAlive, botHl);
     }
@@ -327,25 +328,25 @@ public class GameView extends View {
         int st = meta.cupStage();
         if (st < 0) {
             float x = W * 0.06f, w = W * 0.88f;
-            card(x, H * 0.20f, w, H * 0.34f, CARD);
-            line("بطولة خروج المغلوب · 8 فرق", W / 2, H * 0.27f, w * 0.86f, H * 0.032f, 0xFFFFFFFF, Paint.Align.CENTER);
-            line("ربع النهائي، نصف النهائي، ثم النهائي", W / 2, H * 0.33f, w * 0.86f, H * 0.026f, MUTED, Paint.Align.CENTER);
-            line("الفائز بالنهائي يحصل على كأس وصندوق ذهبي", W / 2, H * 0.39f, w * 0.86f, H * 0.026f, 0xFFFFD54F, Paint.Align.CENTER);
+            card(x, S() * 0.20f, w, S() * 0.34f, CARD);
+            line("بطولة خروج المغلوب · 8 فرق", W / 2, S() * 0.27f, w * 0.86f, S() * 0.032f, 0xFFFFFFFF, Paint.Align.CENTER);
+            line("ربع النهائي، نصف النهائي، ثم النهائي", W / 2, S() * 0.33f, w * 0.86f, S() * 0.026f, MUTED, Paint.Align.CENTER);
+            line("الفائز بالنهائي يحصل على كأس وصندوق ذهبي", W / 2, S() * 0.39f, w * 0.86f, S() * 0.026f, 0xFFFFD54F, Paint.Align.CENTER);
             int cups = meta.kv.get("cups", 0);
-            line(cups > 0 ? "كؤوس فزت بها: " + cups : "لم تفز بكأس بعد", W / 2, H * 0.46f, w * 0.86f, H * 0.026f, cups > 0 ? 0xFF81C784 : MUTED, Paint.Align.CENTER);
-            button("ابدأ الكأس", W * 0.22f, H * 0.62f, W * 0.56f, H * 0.095f, GREEN, new Runnable() { public void run() { click(new Runnable() { public void run() { meta.cupStart(); } }); } });
+            line(cups > 0 ? "كؤوس فزت بها: " + cups : "لم تفز بكأس بعد", W / 2, S() * 0.46f, w * 0.86f, S() * 0.026f, cups > 0 ? 0xFF81C784 : MUTED, Paint.Align.CENTER);
+            button("ابدأ الكأس", W * 0.22f, S() * 0.62f, W * 0.56f, S() * 0.095f, GREEN, new Runnable() { public void run() { click(new Runnable() { public void run() { meta.cupStart(); } }); } });
             return;
         }
         int[] b = meta.cupBracket();
-        float bw = W * 0.27f, bh = H * 0.060f;
+        float bw = W * 0.27f, bh = S() * 0.060f;
         float cx0 = W * 0.045f, cx1 = W * 0.365f, cx2 = W * 0.685f;
         String[] rn = Meta.CUP_ROUNDS;
         float[] cxs = {cx0, cx1, cx2};
-        for (int k = 0; k < 3; k++) line(rn[k], cxs[k] + bw / 2f, H * 0.185f, bw * 0.95f, H * 0.026f, st == k ? 0xFFFFD54F : MUTED, Paint.Align.CENTER);
+        for (int k = 0; k < 3; k++) line(rn[k], cxs[k] + bw / 2f, S() * 0.185f, bw * 0.95f, S() * 0.026f, st == k ? 0xFFFFD54F : MUTED, Paint.Align.CENTER);
         int[][] qf = {{-2, b[0]}, {b[1], b[2]}, {b[3], b[4]}, {b[5], b[6]}};
         float[] qc = new float[4];
         for (int k = 0; k < 4; k++) {
-            float yc = H * 0.29f + k * H * 0.165f; qc[k] = yc;
+            float yc = S() * 0.29f + k * S() * 0.165f; qc[k] = yc;
             boolean yourRound = st == 0 && k == 0;
             cupPair(cx0, yc, bw, bh, qf[k][0], qf[k][0] == -2, true, yourRound, qf[k][1], false, true, yourRound);
         }
@@ -358,10 +359,10 @@ public class GameView extends View {
         float yf = (s1 + s2) / 2f;
         cupLink(cx1 + bw, s1, cx2, yf); cupLink(cx1 + bw, s2, cx2, yf);
         cupPair(cx2, yf, bw, bh, -1, true, st >= 2 && st != 4, st == 2, st >= 2 ? finOpp : b[10], false, st >= 2, st == 2);
-        if (st <= 2) button("العب " + Meta.CUP_ROUNDS[st], W * 0.20f, H * 0.872f, W * 0.60f, H * 0.080f, GREEN, new Runnable() { public void run() { click(new Runnable() { public void run() { startCupMatch(); } }); } });
+        if (st <= 2) button("العب " + Meta.CUP_ROUNDS[st], W * 0.20f, S() * 0.872f, W * 0.60f, S() * 0.080f, GREEN, new Runnable() { public void run() { click(new Runnable() { public void run() { startCupMatch(); } }); } });
         else {
-            line(st == 3 ? "أنت بطل الكأس!" : "خرجت من الكأس", W / 2, H * 0.895f, W * 0.8f, H * 0.040f, st == 3 ? 0xFFFFD54F : 0xFFFF8A80, Paint.Align.CENTER);
-            button("كأس جديد", W * 0.28f, H * 0.910f, W * 0.44f, H * 0.075f, 0xFF2E7BE8, new Runnable() { public void run() { click(new Runnable() { public void run() { meta.cupStart(); } }); } });
+            line(st == 3 ? "أنت بطل الكأس!" : "خرجت من الكأس", W / 2, S() * 0.895f, W * 0.8f, S() * 0.040f, st == 3 ? 0xFFFFD54F : 0xFFFF8A80, Paint.Align.CENTER);
+            button("كأس جديد", W * 0.28f, S() * 0.910f, W * 0.44f, S() * 0.075f, 0xFF1A2433, new Runnable() { public void run() { click(new Runnable() { public void run() { meta.cupStart(); } }); } });
         }
     }
     void startCupMatch() { mode = 2; oppIdx = meta.cupOpp(); Sim s = meta.buildMatch(oppIdx, System.nanoTime()); if (!meta.tutorialDone()) { pendingSim = s; screen = S_TUT; } else beginMatch(s); }
@@ -370,102 +371,112 @@ public class GameView extends View {
     void drawSquad() {
         bg(); header("الفريق والقوى");
         String[] tabs = {"اللاعبون", "القوى", "المظهر", "الهوية"};
-        for (int i = 0; i < 4; i++) { final int ti = i; button(tabs[i], W * 0.045f + i * W * 0.2325f, H * 0.135f, W * 0.215f, H * 0.062f, tab == i ? 0xFF1E9E5A : 0xFF37474F, new Runnable() { public void run() { click(new Runnable() { public void run() { tab = ti; } }); } }); }
+        float S2 = S(), M = S2 * 0.045f, g = S2 * 0.02f, tw = (W - 2 * M - 3 * g) / 4f, th = S2 * 0.095f, ty = S2 * 0.185f;
+        for (int i = 0; i < 4; i++) { final int ti = i; button(tabs[i], W - M - (i + 1) * tw - i * g, ty, tw, th, tab == i ? ACCENT : CARD2, new Runnable() { public void run() { click(new Runnable() { public void run() { tab = ti; } }); } }); }
         if (tab == 0) squadPlayers(); else if (tab == 1) squadPowers(); else if (tab == 2) squadLook(); else squadIdentity();
     }
     boolean inLineup(int ch) { for (int i = 0; i < 5; i++) if (meta.lineup(i) == ch) return true; return false; }
     void squadPlayers() {
-        float cw = W * 0.285f, chh = H * 0.115f, gx2 = W * 0.03f, gy2 = H * 0.225f;
+        float S2 = S(), M = S2 * 0.045f, g = S2 * 0.018f;
+        float panelW = S2 * 0.40f, areaW = W - 2 * M - panelW - S2 * 0.03f;
+        float cw = (areaW - 3 * g) / 4f, chh = S2 * 0.165f, y0 = S2 * 0.315f;
         for (int i = 0; i < 12; i++) {
-            int col = i % 3, row = i / 3; float x = gx2 + col * (cw + gx2 * 0.7f), y = gy2 + row * (chh + H * 0.014f); final int ci = i;
+            int col = i % 4, row = i / 4; float x = W - M - cw - col * (cw + g), y = y0 + row * (chh + g); final int ci = i;
             boolean own = meta.owned(i);
-            card(x, y, cw, chh, selChar == i ? 0xF21B3A5E : CARD);
-            if (inLineup(i)) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4); p.setColor(GOLD); rf.set(x, y, x + cw, y + chh); c.drawRoundRect(rf, chh * 0.14f, chh * 0.14f, p); p.setStyle(Paint.Style.FILL); }
-            float br = chh * 0.15f, bcx = x + chh * 0.24f, bcy = y + chh * 0.30f;
-            p.setColor(own ? (Meta.CHARS[i].role == 0 ? 0xFFFFB300 : Meta.CHARS[i].role == 1 ? 0xFF43A047 : Meta.CHARS[i].role == 2 ? 0xFF29B6F6 : 0xFFE53935) : 0xFF4A5260);
+            card(x, y, cw, chh, selChar == i ? 0xF21B2A3E : CARD);
+            if (inLineup(i)) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3); p.setColor(ACCENT); rf.set(x, y, x + cw, y + chh); c.drawRoundRect(rf, RAD, RAD, p); p.setStyle(Paint.Style.FILL); }
+            float br = chh * 0.16f, bcx = x + cw - chh * 0.30f, bcy = y + chh * 0.32f;
+            p.setColor(own ? (Meta.CHARS[i].role == 0 ? COIN : Meta.CHARS[i].role == 1 ? ACCENT : Meta.CHARS[i].role == 2 ? 0xFF4FA3F7 : 0xFFE0625A) : 0xFF3B4553);
             c.drawCircle(bcx, bcy, br, p);
-            line(Meta.CHARS[i].name, x + cw - chh * 0.14f, y + chh * 0.34f, cw * 0.55f, chh * 0.22f, own ? 0xFFFFFFFF : 0xFF8A93A0, Paint.Align.RIGHT);
-            line(Meta.ROLE_NAMES[Meta.CHARS[i].role] + (own ? "  م" + meta.level(i) : ""), x + cw - chh * 0.14f, y + chh * 0.62f, cw * 0.55f, chh * 0.17f, 0xFF90CAF9, Paint.Align.RIGHT);
-            line(own ? "بطاقات " + meta.cards(i) : "غير مملوك", x + cw - chh * 0.14f, y + chh * 0.85f, cw * 0.55f, chh * 0.16f, own ? 0xFFB0BEC5 : 0xFFFFCC80, Paint.Align.RIGHT);
+            float tx = x + cw - chh * 0.58f;
+            line(Meta.CHARS[i].name, tx, y + chh * 0.36f, cw - chh * 0.7f, chh * 0.24f, own ? TEXT : 0xFF8A93A0, Paint.Align.RIGHT);
+            line(Meta.ROLE_NAMES[Meta.CHARS[i].role] + (own ? " · م" + meta.level(i) : ""), tx, y + chh * 0.64f, cw - chh * 0.7f, chh * 0.17f, MUTED, Paint.Align.RIGHT);
+            line(own ? "بطاقات " + meta.cards(i) : "غير مملوك", tx, y + chh * 0.88f, cw - chh * 0.7f, chh * 0.15f, own ? MUTED : COIN, Paint.Align.RIGHT);
             btns.add(new Btn(new RectF(x, y, x + cw, y + chh), new Runnable() { public void run() { click(new Runnable() { public void run() { selChar = ci; } }); } }));
         }
-        final int ch = selChar; float[] st = meta.stats(ch); float y0 = gy2 + 4 * (chh + H * 0.014f) + H * 0.010f;
-        card(W * 0.03f, y0, W * 0.94f, H * 0.965f - y0, 0xFF0E1B2E);
-        line(Meta.CHARS[ch].name + " · " + Meta.ROLE_NAMES[Meta.CHARS[ch].role], W * 0.94f, y0 + H * 0.042f, W * 0.88f, H * 0.030f, 0xFFFFFFFF, Paint.Align.RIGHT);
+        final int ch = selChar; float[] st = meta.stats(ch);
+        float px = M, py = S2 * 0.315f, ph = H - py - S2 * 0.06f;
+        card(px, py, panelW, ph, 0xFF101823);
+        line(Meta.CHARS[ch].name, px + panelW - S2 * 0.035f, py + S2 * 0.075f, panelW * 0.9f, S2 * 0.055f, TEXT, Paint.Align.RIGHT);
+        line(Meta.ROLE_NAMES[Meta.CHARS[ch].role] + " · المستوى " + meta.level(ch), px + panelW - S2 * 0.035f, py + S2 * 0.125f, panelW * 0.9f, S2 * 0.030f, MUTED, Paint.Align.RIGHT);
         String[] sn = {"السرعة", "التسديد", "الدفاع", "الحراسة"};
         for (int i = 0; i < 4; i++) {
-            float byy = y0 + H * 0.062f + i * H * 0.033f;
-            line(sn[i], W * 0.94f, byy + H * 0.022f, W * 0.20f, H * 0.021f, MUTED, Paint.Align.RIGHT);
-            float bx2 = W * 0.30f, bw2 = W * 0.40f;
-            rf.set(bx2, byy + H * 0.006f, bx2 + bw2, byy + H * 0.020f); p.setColor(0x33FFFFFF); c.drawRoundRect(rf, H * 0.007f, H * 0.007f, p);
-            rf.set(bx2, byy + H * 0.006f, bx2 + bw2 * Math.min(1f, st[i] / 12f), byy + H * 0.020f); p.setColor(0xFF4DD0E1); c.drawRoundRect(rf, H * 0.007f, H * 0.007f, p);
+            float byy = py + S2 * 0.185f + i * S2 * 0.070f;
+            line(sn[i], px + panelW - S2 * 0.035f, byy + S2 * 0.030f, S2 * 0.20f, S2 * 0.030f, MUTED, Paint.Align.RIGHT);
+            float bw2 = panelW * 0.52f, bx2 = px + S2 * 0.035f;
+            rf.set(bx2, byy + S2 * 0.010f, bx2 + bw2, byy + S2 * 0.028f); p.setColor(0x22FFFFFF); c.drawRoundRect(rf, S2 * 0.010f, S2 * 0.010f, p);
+            rf.set(bx2, byy + S2 * 0.010f, bx2 + bw2 * Math.min(1f, st[i] / 12f), byy + S2 * 0.028f); p.setColor(ACCENT); c.drawRoundRect(rf, S2 * 0.010f, S2 * 0.010f, p);
         }
     }
     void squadPowers() {
-        float rh = H * 0.105f;
+        float rh = S() * 0.105f;
         for (int i = 0; i < 6; i++) {
-            final int pi = i; float y = H * 0.24f + i * (rh + H * 0.01f);
+            final int pi = i; float y = S() * 0.24f + i * (rh + S() * 0.01f);
             panel(W * 0.02f, y, W * 0.96f, rh, 0xFF1B2A44);
             boolean own = meta.powerOwned(i);
-            p.setColor(own ? (meta.equipped(i) ? 0xFF43A047 : 0xFF37474F) : 0xFF212121); c.drawCircle(W * 0.07f, y + rh / 2, rh * 0.36f, p);
+            p.setColor(own ? (meta.equipped(i) ? 0xFF43A047 : 0xFF1A2433) : 0xFF212121); c.drawCircle(W * 0.07f, y + rh / 2, rh * 0.36f, p);
             text(String.valueOf(i + 1), W * 0.07f, y + rh * 0.65f, rh * 0.4f, 0xFFFFFFFF, Paint.Align.CENTER);
             text(Meta.POWER_NAMES[i] + (own ? "  م" + meta.powerLevel(i) : ""), W * 0.97f, y + rh * 0.4f, rh * 0.36f, own ? 0xFFFFFFFF : 0xFF999999, Paint.Align.RIGHT);
             text(Meta.POWER_DESC[i], W * 0.97f, y + rh * 0.8f, rh * 0.24f, 0xFF90CAF9, Paint.Align.RIGHT);
             float bw = W * 0.17f, bh = rh * 0.7f;
             if (own) {
                 button(meta.equipped(i) ? "مُجهّز" : "جهّز", W * 0.12f, y + rh * 0.15f, bw, bh, meta.equipped(i) ? 0xFF43A047 : 0xFF455A7C, new Runnable() { public void run() { click(new Runnable() { public void run() { if (!meta.toggleEquip(pi)) say("الحد 4 قوى، وواحدة على الأقل"); } }); } });
-                button(meta.powerLevel(i) >= 5 ? "الأعلى" : "ترقية " + meta.powerUpgradeCost(i), W * 0.12f + bw + W * 0.01f, y + rh * 0.15f, bw, bh, meta.coins() >= meta.powerUpgradeCost(i) && meta.powerLevel(i) < 5 ? 0xFFE08A00 : 0xFF555555, new Runnable() { public void run() { click(new Runnable() { public void run() { if (meta.upgradePower(pi)) say("تمت ترقية القوة"); else say("لا تكفي العملات"); } }); } });
-            } else button("فتح " + Meta.POWER_UNLOCK_COST[i], W * 0.12f, y + rh * 0.15f, bw * 1.5f, bh, meta.coins() >= Meta.POWER_UNLOCK_COST[i] ? 0xFF1E9E5A : 0xFF555555, new Runnable() { public void run() { click(new Runnable() { public void run() { if (meta.unlockPower(pi)) say("تم فتح القوة"); else say("لا تكفي العملات"); } }); } });
+                button(meta.powerLevel(i) >= 5 ? "الأعلى" : "ترقية " + meta.powerUpgradeCost(i), W * 0.12f + bw + W * 0.01f, y + rh * 0.15f, bw, bh, meta.coins() >= meta.powerUpgradeCost(i) && meta.powerLevel(i) < 5 ? 0xFFE08A00 : 0xFF2A3546, new Runnable() { public void run() { click(new Runnable() { public void run() { if (meta.upgradePower(pi)) say("تمت ترقية القوة"); else say("لا تكفي العملات"); } }); } });
+            } else button("فتح " + Meta.POWER_UNLOCK_COST[i], W * 0.12f, y + rh * 0.15f, bw * 1.5f, bh, meta.coins() >= Meta.POWER_UNLOCK_COST[i] ? ACCENT : 0xFF2A3546, new Runnable() { public void run() { click(new Runnable() { public void run() { if (meta.unlockPower(pi)) say("تم فتح القوة"); else say("لا تكفي العملات"); } }); } });
         }
     }
     void squadLook() {
-        text("الأطقم", W * 0.97f, H * 0.3f, H * 0.05f, 0xFFFFFFFF, Paint.Align.RIGHT);
-        for (int i = 0; i < 5; i++) { final int k = i; float x = W * 0.12f + i * W * 0.17f, y = H * 0.34f, s = W * 0.14f;
+        text("الأطقم", W * 0.97f, S() * 0.3f, S() * 0.05f, 0xFFFFFFFF, Paint.Align.RIGHT);
+        for (int i = 0; i < 5; i++) { final int k = i; float x = W * 0.12f + i * W * 0.17f, y = S() * 0.34f, s = W * 0.14f;
             panel(x, y, s, s * 1.15f, meta.kit() == i ? 0xFF2E7D32 : 0xFF1B2A44); p.setColor(Meta.KIT_COLOR[i]); c.drawCircle(x + s / 2, y + s * 0.45f, s * 0.3f, p);
             text(Meta.KIT_NAME[i], x + s / 2, y + s * 0.95f, s * 0.17f, 0xFFFFFFFF, Paint.Align.CENTER); text(meta.kitOwned(i) ? (meta.kit() == i ? "مختار" : "ملكك") : Meta.KIT_COST[i] + " ع", x + s / 2, y + s * 1.1f, s * 0.14f, 0xFFFFE082, Paint.Align.CENTER);
             btns.add(new Btn(new RectF(x, y, x + s, y + s * 1.15f), new Runnable() { public void run() { click(new Runnable() { public void run() { if (!meta.buyOrSelectKit(k)) say("لا تكفي العملات"); } }); } })); }
-        text("الكرات", W * 0.97f, H * 0.64f, H * 0.05f, 0xFFFFFFFF, Paint.Align.RIGHT);
-        for (int i = 0; i < 4; i++) { final int k = i; float x = W * 0.12f + i * W * 0.17f, y = H * 0.68f, s = W * 0.14f;
+        text("الكرات", W * 0.97f, S() * 0.64f, S() * 0.05f, 0xFFFFFFFF, Paint.Align.RIGHT);
+        for (int i = 0; i < 4; i++) { final int k = i; float x = W * 0.12f + i * W * 0.17f, y = S() * 0.68f, s = W * 0.14f;
             panel(x, y, s, s * 1.15f, meta.ball() == i ? 0xFF2E7D32 : 0xFF1B2A44); drawBall(x + s / 2, y + s * 0.4f, s * 0.28f, anim, i);
             text(Meta.BALL_NAME[i], x + s / 2, y + s * 0.88f, s * 0.17f, 0xFFFFFFFF, Paint.Align.CENTER); text(meta.ballOwned(i) ? (meta.ball() == i ? "مختارة" : "ملكك") : Meta.BALL_COST[i] + " ع", x + s / 2, y + s * 1.07f, s * 0.14f, 0xFFFFE082, Paint.Align.CENTER);
             btns.add(new Btn(new RectF(x, y, x + s, y + s * 1.15f), new Runnable() { public void run() { click(new Runnable() { public void run() { if (!meta.buyOrSelectBall(k)) say("لا تكفي العملات"); } }); } })); }
     }
 
     void squadIdentity() {
-        text("اسم الفريق", W * 0.97f, H * 0.3f, H * 0.05f, 0xFFFFFFFF, Paint.Align.RIGHT);
-        panel(W * 0.3f, H * 0.33f, W * 0.4f, H * 0.12f, 0xFF1B2A44); text(meta.teamName(), W / 2, H * 0.33f + H * 0.085f, H * 0.06f, 0xFFFFE082, Paint.Align.CENTER);
-        button(">", W * 0.72f, H * 0.34f, W * 0.08f, H * 0.1f, 0xFF455A7C, new Runnable() { public void run() { click(new Runnable() { public void run() { meta.setTeamName(meta.teamNameIdx() - 1); } }); } });
-        button("<", W * 0.2f, H * 0.34f, W * 0.08f, H * 0.1f, 0xFF455A7C, new Runnable() { public void run() { click(new Runnable() { public void run() { meta.setTeamName(meta.teamNameIdx() + 1); } }); } });
-        text("الشعار", W * 0.97f, H * 0.58f, H * 0.05f, 0xFFFFFFFF, Paint.Align.RIGHT);
-        for (int i = 0; i < 6; i++) { final int k = i; float s = W * 0.12f, x = W * 0.1f + i * W * 0.14f, y = H * 0.63f;
+        text("اسم الفريق", W * 0.97f, S() * 0.3f, S() * 0.05f, 0xFFFFFFFF, Paint.Align.RIGHT);
+        panel(W * 0.3f, S() * 0.33f, W * 0.4f, S() * 0.12f, 0xFF1B2A44); text(meta.teamName(), W / 2, S() * 0.33f + S() * 0.085f, S() * 0.06f, 0xFFFFE082, Paint.Align.CENTER);
+        button(">", W * 0.72f, S() * 0.34f, W * 0.08f, S() * 0.1f, 0xFF455A7C, new Runnable() { public void run() { click(new Runnable() { public void run() { meta.setTeamName(meta.teamNameIdx() - 1); } }); } });
+        button("<", W * 0.2f, S() * 0.34f, W * 0.08f, S() * 0.1f, 0xFF455A7C, new Runnable() { public void run() { click(new Runnable() { public void run() { meta.setTeamName(meta.teamNameIdx() + 1); } }); } });
+        text("الشعار", W * 0.97f, S() * 0.58f, S() * 0.05f, 0xFFFFFFFF, Paint.Align.RIGHT);
+        for (int i = 0; i < 6; i++) { final int k = i; float s = W * 0.12f, x = W * 0.1f + i * W * 0.14f, y = S() * 0.63f;
             panel(x, y, s, s, meta.crest() == i ? 0xFF2E7D32 : 0xFF1B2A44); crest(x + s / 2, y + s / 2, s * 0.34f, i, Meta.KIT_COLOR[meta.kit()]);
             btns.add(new Btn(new RectF(x, y, x + s, y + s), new Runnable() { public void run() { click(new Runnable() { public void run() { meta.setCrest(k); } }); } })); }
     }
     // ---------------- MISSIONS ----------------
     void drawMissions() {
         bg(); header("المهام اليومية");
+        float S2 = S(), M = S2 * 0.045f, g = S2 * 0.03f;
+        float cw = (W - 2 * M - 2 * g) / 3f, ch = S2 * 0.40f, cy = S2 * 0.24f;
         for (int i = 0; i < 3; i++) {
-            final int mi = i; float y = H * 0.15f + i * H * 0.185f, h = H * 0.155f, x = W * 0.045f, w = W * 0.91f;
-            card(x, y, w, h);
-            line(meta.missionText(i), x + w * 0.30f, y + h * 0.30f, w * 0.66f, h * 0.20f, 0xFFFFFFFF, Paint.Align.RIGHT);
+            final int mi = i; float x = W - M - cw - i * (cw + g);
+            card(x, y0p(cy), cw, ch);
+            line("مهمة " + (i + 1), x + cw - S2 * 0.035f, cy + S2 * 0.070f, cw * 0.6f, S2 * 0.030f, MUTED, Paint.Align.RIGHT);
+            wrapR(meta.missionText(i), x + cw - S2 * 0.035f, cy + S2 * 0.130f, cw - S2 * 0.07f, S2 * 0.040f, TEXT, S2 * 0.052f);
             float frac = Math.min(1f, meta.missionProgress(i) / (float) meta.mTarget[i]);
-            float pxx = x + w * 0.30f, pww = w * 0.66f, pyy = y + h * 0.48f, phh = h * 0.16f;
-            rf.set(pxx, pyy, pxx + pww, pyy + phh); p.setColor(0x33FFFFFF); c.drawRoundRect(rf, phh * 0.5f, phh * 0.5f, p);
-            rf.set(pxx, pyy, pxx + pww * frac, pyy + phh); p.setColor(GREEN_HI); c.drawRoundRect(rf, phh * 0.5f, phh * 0.5f, p);
-            line(meta.missionProgress(i) + " / " + meta.mTarget[i], x + w * 0.30f, y + h * 0.82f, w * 0.40f, h * 0.17f, MUTED, Paint.Align.LEFT);
+            float pxx = x + S2 * 0.035f, pww = cw - S2 * 0.07f, pyy = cy + ch - S2 * 0.155f, phh = S2 * 0.020f;
+            rf.set(pxx, pyy, pxx + pww, pyy + phh); p.setColor(0x22FFFFFF); c.drawRoundRect(rf, phh * 0.5f, phh * 0.5f, p);
+            rf.set(pxx, pyy, pxx + pww * frac, pyy + phh); p.setColor(ACCENT); c.drawRoundRect(rf, phh * 0.5f, phh * 0.5f, p);
+            line(meta.missionProgress(i) + " / " + meta.mTarget[i], x + cw - S2 * 0.035f, pyy - S2 * 0.020f, cw * 0.5f, S2 * 0.030f, MUTED, Paint.Align.RIGHT);
             boolean done = meta.missionDone(i), cl = meta.missionClaimed(i);
-            button(cl ? "تم" : "خذ " + meta.mReward[i], x + w * 0.04f, y + h * 0.24f, w * 0.22f, h * 0.52f, cl ? 0xFF455A64 : (done ? GREEN : 0xFF3A4453), new Runnable() { public void run() { click(new Runnable() { public void run() { if (meta.claim(mi)) { say("+" + meta.mReward[mi] + " عملة"); sfx.play(Sfx.WIN); } } }); } });
+            button(cl ? "تم" : "خذ " + meta.mReward[i], x + S2 * 0.035f, cy + ch - S2 * 0.105f, cw - S2 * 0.07f, S2 * 0.085f, (done && !cl) ? ACCENT : CARD2, new Runnable() { public void run() { click(new Runnable() { public void run() { if (meta.claim(mi)) { say("+" + meta.mReward[mi] + " عملة"); sfx.play(Sfx.WIN); } } }); } });
         }
-        line("تتجدد المهام كل يوم", W / 2, H * 0.90f, W * 0.7f, H * 0.024f, MUTED, Paint.Align.CENTER);
+        line("تتجدد المهام كل يوم", W / 2, H - S2 * 0.06f, W * 0.6f, S2 * 0.032f, MUTED, Paint.Align.CENTER);
     }
+    float y0p(float v) { return v; }
     int setRow = 0;
     String lenLabel(int sec) { return sec == 60 ? "دقيقة" : sec == 90 ? "دقيقة ونصف" : sec == 120 ? "دقيقتان" : "ثلاث دقائق"; }
     void setItem(int idx, String label, String val, boolean on, final Runnable act) {
-        float x = W * 0.045f, w = W * 0.91f, h = H * 0.070f, y = H * 0.145f + setRow * (h + H * 0.008f);
+        float S2 = S(), M = S2 * 0.045f, gx2 = S2 * 0.03f, w = (W - 2 * M - gx2) / 2f, h = S2 * 0.118f; int col = setRow / 5, row = setRow % 5; float x = (col == 0) ? (W - M - w) : M, y = S2 * 0.21f + row * (h + S2 * 0.018f);
         setRow++;
         card(x, y, w, h);
-        line(label, x + w - W * 0.03f, y + h * 0.62f, w * 0.60f, H * 0.024f, 0xFFFFFFFF, Paint.Align.RIGHT);
-        button(val, x + W * 0.03f, y + h * 0.19f, W * 0.30f, h * 0.62f, on ? GREEN : 0xFF3A4453, act);
+        line(label, x + w - W * 0.03f, y + h * 0.62f, w * 0.60f, S() * 0.024f, 0xFFFFFFFF, Paint.Align.RIGHT);
+        button(val, x + S2 * 0.03f, y + h * 0.20f, S2 * 0.34f, h * 0.60f, CARD2, act);
     }
     void drawSettings() {
         bg(); header("الإعدادات"); setRow = 0;
@@ -547,16 +558,16 @@ public class GameView extends View {
     }
     void shake(float t, float amp) { if (t * amp > shakeT * shakeAmp) { shakeT = t; shakeAmp = amp; } }
     void burst(float x, float y, int n, int col, float spd, float life, int kind) { for (int i = 0; i < n; i++) { Part q = new Part(); q.x = x; q.y = y; double a = rnd.nextDouble() * Math.PI * 2, sp = spd * (0.3 + rnd.nextDouble() * 0.7); q.vx = (float) (Math.cos(a) * sp); q.vy = (float) (Math.sin(a) * sp) - spd * 0.2f; q.life = q.max = life * (0.6f + rnd.nextFloat() * 0.6f); q.c = col; q.size = H * (0.006f + rnd.nextFloat() * 0.008f); q.kind = kind; parts.add(q); } }
-    void confetti(int base) { for (int i = 0; i < 90; i++) { Part q = new Part(); q.x = W / 2 + (rnd.nextFloat() - 0.5f) * W * 0.5f; q.y = H * 0.1f; q.vx = (rnd.nextFloat() - 0.5f) * 500; q.vy = rnd.nextFloat() * 200 - 50; q.life = q.max = 2f + rnd.nextFloat(); q.c = rnd.nextBoolean() ? base : (0xFF000000 | rnd.nextInt(0xFFFFFF)); q.size = H * 0.011f; q.kind = 2; parts.add(q); } }
+    void confetti(int base) { for (int i = 0; i < 90; i++) { Part q = new Part(); q.x = W / 2 + (rnd.nextFloat() - 0.5f) * W * 0.5f; q.y = S() * 0.1f; q.vx = (rnd.nextFloat() - 0.5f) * 500; q.vy = rnd.nextFloat() * 200 - 50; q.life = q.max = 2f + rnd.nextFloat(); q.c = rnd.nextBoolean() ? base : (0xFF000000 | rnd.nextInt(0xFFFFFF)); q.size = S() * 0.011f; q.kind = 2; parts.add(q); } }
     void spawnAmbient(float dt) {
         Sim s = sim; if (s.pause > 0) return;
         for (int ti = 0; ti < 2; ti++) for (Sim.Player q : s.t[ti].p) {
             float sp = (float) Math.hypot(q.vx, q.vy);
-            if (sp > 9 && rnd.nextFloat() < 0.25f) { Part d = new Part(); d.x = sX(q.x, 0.3f, q.y); d.y = sY(q.x, 0.3f, q.y); d.vx = (rnd.nextFloat() - 0.5f) * 30 - q.vx * 2; d.vy = -rnd.nextFloat() * 30; d.life = d.max = 0.45f; d.c = s.arena.id % 4 == 1 ? 0xFFFFFFFF : (s.arena.id % 4 == 2 ? 0xFFE0C080 : 0xFFC8E6C9); d.size = H * 0.008f; d.kind = 0; parts.add(d); }
-            if (q.boost > 0 && rnd.nextFloat() < 0.5f) { Part d = new Part(); d.x = sX(q.x, 1f, q.y); d.y = sY(q.x, 1f, q.y); d.vx = -q.vx * 6; d.vy = (rnd.nextFloat() - 0.5f) * 40; d.life = d.max = 0.3f; d.c = 0xFFFFEB3B; d.size = H * 0.007f; d.kind = 1; parts.add(d); }
-            if (q.frozen > 0 && q.frozen < 1e8f && rnd.nextFloat() < 0.15f) { Part d = new Part(); d.x = sX(q.x, 2f, q.y) + (rnd.nextFloat() - 0.5f) * 30; d.y = sY(q.x, 2f, q.y); d.vx = 0; d.vy = -20; d.life = d.max = 0.6f; d.c = 0xFFE1F5FE; d.size = H * 0.005f; d.kind = 1; parts.add(d); }
+            if (sp > 9 && rnd.nextFloat() < 0.25f) { Part d = new Part(); d.x = sX(q.x, 0.3f, q.y); d.y = sY(q.x, 0.3f, q.y); d.vx = (rnd.nextFloat() - 0.5f) * 30 - q.vx * 2; d.vy = -rnd.nextFloat() * 30; d.life = d.max = 0.45f; d.c = s.arena.id % 4 == 1 ? 0xFFFFFFFF : (s.arena.id % 4 == 2 ? 0xFFE0C080 : 0xFFC8E6C9); d.size = S() * 0.008f; d.kind = 0; parts.add(d); }
+            if (q.boost > 0 && rnd.nextFloat() < 0.5f) { Part d = new Part(); d.x = sX(q.x, 1f, q.y); d.y = sY(q.x, 1f, q.y); d.vx = -q.vx * 6; d.vy = (rnd.nextFloat() - 0.5f) * 40; d.life = d.max = 0.3f; d.c = 0xFFFFEB3B; d.size = S() * 0.007f; d.kind = 1; parts.add(d); }
+            if (q.frozen > 0 && q.frozen < 1e8f && rnd.nextFloat() < 0.15f) { Part d = new Part(); d.x = sX(q.x, 2f, q.y) + (rnd.nextFloat() - 0.5f) * 30; d.y = sY(q.x, 2f, q.y); d.vx = 0; d.vy = -20; d.life = d.max = 0.6f; d.c = 0xFFE1F5FE; d.size = S() * 0.005f; d.kind = 1; parts.add(d); }
         }
-        for (Sim.Rocket r : s.rockets) { Part d = new Part(); d.x = sX(r.x, 1.4f, r.y); d.y = sY(r.x, 1.4f, r.y); d.vx = (rnd.nextFloat() - 0.5f) * 60; d.vy = (rnd.nextFloat() - 0.5f) * 60; d.life = d.max = 0.35f; d.c = rnd.nextBoolean() ? 0xFFFF9800 : 0xFFFFEB3B; d.size = H * 0.012f; d.kind = 1; parts.add(d); }
+        for (Sim.Rocket r : s.rockets) { Part d = new Part(); d.x = sX(r.x, 1.4f, r.y); d.y = sY(r.x, 1.4f, r.y); d.vx = (rnd.nextFloat() - 0.5f) * 60; d.vy = (rnd.nextFloat() - 0.5f) * 60; d.life = d.max = 0.35f; d.c = rnd.nextBoolean() ? 0xFFFF9800 : 0xFFFFEB3B; d.size = S() * 0.012f; d.kind = 1; parts.add(d); }
         if (Math.hypot(s.ball.vx, s.ball.vy) > 22 && s.ball.owner == null) { trail[trailN % 12][0] = s.ball.x; trail[trailN % 12][1] = 0.62f + Math.max(0, s.ball.z); trail[trailN % 12][2] = s.ball.y; trail[trailN % 12][3] = 0.25f; trailN++; }
     }
     void finishMatch() {
@@ -573,13 +584,13 @@ public class GameView extends View {
         drawWorld(s);
         boolean rp = replaying(s);
         if (!rp) drawWorldOverlay(s);
-        p.setShader(new RadialGradient(W / 2, H * 0.58f, W * 0.62f, 0x00000000, 0x30000000, Shader.TileMode.CLAMP)); p.setColor(0xFFFFFFFF); c.drawRect(0, 0, W, H, p); p.setShader(null);
+        p.setShader(new RadialGradient(W / 2, S() * 0.58f, W * 0.62f, 0x00000000, 0x30000000, Shader.TileMode.CLAMP)); p.setColor(0xFFFFFFFF); c.drawRect(0, 0, W, H, p); p.setShader(null);
         drawHud(s);
-        if (s.golden && !s.over) text("هدف ذهبي!", W / 2, H * 0.245f, H * 0.055f, 0xFFFFD54F, Paint.Align.CENTER);
-        if (rp) { p.setColor(0xFF000000); c.drawRect(0, 0, W, H * 0.13f, p); c.drawRect(0, H * 0.91f, W, H, p);
-            if (((int) (anim * 2)) % 2 == 0) { p.setColor(0xFFE53935); c.drawCircle(W * 0.42f, H * 0.068f, H * 0.018f, p); }
-            text("إعادة الهدف", W * 0.5f, H * 0.085f, H * 0.05f, 0xFFFFFFFF, Paint.Align.CENTER); text("المس للتخطي", W * 0.5f, H * 0.965f, H * 0.032f, 0xCCFFFFFF, Paint.Align.CENTER); }
-        else if (s.pause > 0 && s.goalFlash <= 0) { String t = s.pause > 0.6f ? "جاهز!" : "انطلق!"; text(t, W / 2, H * 0.5f, H * 0.12f, 0xCCFFFFFF, Paint.Align.CENTER); }
+        if (s.golden && !s.over) text("هدف ذهبي!", W / 2, S() * 0.245f, S() * 0.055f, 0xFFFFD54F, Paint.Align.CENTER);
+        if (rp) { p.setColor(0xFF000000); c.drawRect(0, 0, W, S() * 0.13f, p); c.drawRect(0, S() * 0.91f, W, H, p);
+            if (((int) (anim * 2)) % 2 == 0) { p.setColor(0xFFE53935); c.drawCircle(W * 0.42f, S() * 0.068f, S() * 0.018f, p); }
+            text("إعادة الهدف", W * 0.5f, S() * 0.085f, S() * 0.05f, 0xFFFFFFFF, Paint.Align.CENTER); text("المس للتخطي", W * 0.5f, S() * 0.965f, S() * 0.032f, 0xCCFFFFFF, Paint.Align.CENTER); }
+        else if (s.pause > 0 && s.goalFlash <= 0) { String t = s.pause > 0.6f ? "جاهز!" : "انطلق!"; text(t, W / 2, S() * 0.5f, S() * 0.12f, 0xCCFFFFFF, Paint.Align.CENTER); }
         if (!rp) { drawBanner(s); drawControls(s); }
         if (paused) drawPause();
     }
@@ -631,7 +642,7 @@ public class GameView extends View {
         diveOn = false;
         if (s.active != null && s.active.isKeeper() && s.keeperMode == 2 && !s.over && s.pause <= 0 && s.ball.owner != s.active) {
             Sim.Player k = s.active; boolean ok = true;
-            for (int i = 0; i < 2; i++) { float dy = i == 0 ? -Sim.DIVE_OFF : Sim.DIVE_OFF; if (!r3.proj(k.x + 1.5f, 1.4f, k.y + dy, PJ)) { ok = false; break; } dvx[i] = PJ[0]; dvy[i] = PJ[1]; dvr[i] = Math.max(H * 0.05f, r3.worldToPx(1.8f, PJ[2])); }
+            for (int i = 0; i < 2; i++) { float dy = i == 0 ? -Sim.DIVE_OFF : Sim.DIVE_OFF; if (!r3.proj(k.x + 1.5f, 1.4f, k.y + dy, PJ)) { ok = false; break; } dvx[i] = PJ[0]; dvy[i] = PJ[1]; dvr[i] = Math.max(S() * 0.05f, r3.worldToPx(1.8f, PJ[2])); }
             if (ok) { diveOn = true; float pu = 1f + 0.08f * (float) Math.sin(anim * 9);
                 for (int i = 0; i < 2; i++) { p.setColor(0x66FFEB3B); c.drawCircle(dvx[i], dvy[i], dvr[i] * pu, p); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(5f); p.setColor(0xFFFFEB3B); c.drawCircle(dvx[i], dvy[i], dvr[i] * pu, p); p.setStyle(Paint.Style.FILL);
                     text("غطسة", dvx[i], dvy[i] + dvr[i] * 0.18f, dvr[i] * 0.42f, 0xFFFFFFFF, Paint.Align.CENTER); } }
@@ -640,7 +651,7 @@ public class GameView extends View {
             groundRing(s.active.x, s.active.y, 0.95f, 0xFFFFEB3B, 4f);
             float h = s.active.giant > 0 ? 2.85f : 2.05f;
             if (r3.proj(s.active.x, h + 0.30f + (float) Math.sin(anim * 8) * 0.10f, s.active.y, PJ)) {
-                float sz = Math.max(H * 0.012f, r3.worldToPx(0.28f, PJ[2]));
+                float sz = Math.max(S() * 0.012f, r3.worldToPx(0.28f, PJ[2]));
                 path.reset(); path.moveTo(PJ[0], PJ[1] + sz); path.lineTo(PJ[0] - sz, PJ[1] - sz * 0.6f); path.lineTo(PJ[0] + sz, PJ[1] - sz * 0.6f); path.close();
                 p.setColor(0xFFFFEB3B); c.drawPath(path, p);
                 nameTag(s.active, PJ[0], PJ[1] - sz * 1.1f);
@@ -675,8 +686,8 @@ public class GameView extends View {
         if (bannerT <= 0 || bannerText == null) return;
         float k = bigBanner ? Math.min(1f, (2f - bannerT) * 4f) : Math.min(1f, (1.2f - bannerT) * 6f); float a = Math.min(1f, bannerT * 2f);
         float size = (bigBanner ? S() * 0.26f : S() * 0.090f) * (0.5f + 0.5f * (float) Math.sin(Math.min(1f, k) * Math.PI / 2));
-        float y = bigBanner ? H * 0.52f : H * 0.34f;
-        if (bigBanner) { p.setColor(((int) (120 * a) << 24)); c.drawRect(0, H * 0.33f, W, H * 0.55f, p); }
+        float y = bigBanner ? S() * 0.52f : S() * 0.34f;
+        if (bigBanner) { p.setColor(((int) (120 * a) << 24)); c.drawRect(0, S() * 0.33f, W, S() * 0.55f, p); }
         if (bigBanner) size = fit(bannerText, W * 0.88f, size);
         tp.setTextSize(size); tp.setTextAlign(Paint.Align.CENTER); tp.setColor(((int) (255 * a) << 24)); c.drawText(bannerText, W / 2 + 4, y + 5, tp);
         tp.setColor((((int) (255 * a)) << 24) | (bannerCol & 0xFFFFFF)); c.drawText(bannerText, W / 2, y, tp);
@@ -690,8 +701,8 @@ public class GameView extends View {
     static final int[] CROWD = {0xFFE53935, 0xFF1E88E5, 0xFFFDD835, 0xFFFFFFFF, 0xFF43A047, 0xFFFB8C00, 0xFF8E24AA, 0xFF90A4AE};
     void drawSky(Sim s) {
         int a = s.arena.id % 4; int c1 = a == 3 ? 0xFF080A1A : (a == 2 ? 0xFF241426 : (a == 1 ? 0xFF0B1A2A : 0xFF0A1220)), c2 = a == 3 ? 0xFF1A1740 : (a == 2 ? 0xFF5A2E2A : (a == 1 ? 0xFF1B3A55 : 0xFF16283C));
-        p.setColor(0xFFFFFFFF); p.setShader(new LinearGradient(0, 0, 0, H * 0.55f, c1, c2, Shader.TileMode.CLAMP)); c.drawRect(-50, -50, W + 50, H * 0.55f, p); p.setShader(null);
-        if (a == 3) { p.setColor(0xCCFFFFFF); for (int i = 0; i < 40; i++) c.drawCircle((i * 197 % 1000) / 1000f * W, (i * 89 % 100) / 100f * H * 0.12f, 2 + i % 3, p); p.setColor(0xFFB39DDB); c.drawCircle(W * 0.85f, H * 0.07f, H * 0.045f, p); }
+        p.setColor(0xFFFFFFFF); p.setShader(new LinearGradient(0, 0, 0, S() * 0.55f, c1, c2, Shader.TileMode.CLAMP)); c.drawRect(-50, -50, W + 50, S() * 0.55f, p); p.setShader(null);
+        if (a == 3) { p.setColor(0xCCFFFFFF); for (int i = 0; i < 40; i++) c.drawCircle((i * 197 % 1000) / 1000f * W, (i * 89 % 100) / 100f * S() * 0.12f, 2 + i % 3, p); p.setColor(0xFFB39DDB); c.drawCircle(W * 0.85f, S() * 0.07f, S() * 0.045f, p); }
     }
     void stadiumBackdrop(float top, float bot) {
         initCrowd(); float y0 = H * top, y1 = H * bot; float rows = 7f;
@@ -699,7 +710,7 @@ public class GameView extends View {
         float rh = (y1 - y0) / rows; float wave = (sim != null && screen == S_MATCH && sim.goalFlash > 0) ? 14f : 2.5f;
         for (int i = 0; i < crowdN; i++) { float row = crowdY[i]; float yy = y0 + rh * (row + 0.55f) + (float) Math.sin(anim * wave + crowdP[i]) * (wave > 5 ? rh * 0.25f : rh * 0.04f); p.setColor(CROWD[crowdC[i]]); p.setAlpha(190); c.drawCircle(crowdX[i] % W, yy, rh * 0.32f, p); p.setAlpha(255); }
         p.setColor(0xFFFFFFFF); p.setShader(new LinearGradient(0, y0, 0, y1, 0xAA000000, 0x00000000, Shader.TileMode.CLAMP)); c.drawRect(0, y0, W, y1, p); p.setShader(null);
-        for (int k = 0; k < 2; k++) { float lx = k == 0 ? W * 0.08f : W * 0.92f; p.setShader(new RadialGradient(lx, y0 + H * 0.01f, H * 0.28f, 0x99FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)); p.setColor(0xFFFFFFFF); c.drawCircle(lx, y0 + H * 0.01f, H * 0.28f, p); p.setShader(null); }
+        for (int k = 0; k < 2; k++) { float lx = k == 0 ? W * 0.08f : W * 0.92f; p.setShader(new RadialGradient(lx, y0 + S() * 0.01f, S() * 0.28f, 0x99FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)); p.setColor(0xFFFFFFFF); c.drawCircle(lx, y0 + S() * 0.01f, S() * 0.28f, p); p.setShader(null); }
     }
     // ----- characters -----
     int skin(int seed) { int[] sk = {0xFFF1C27D, 0xFFE0AC69, 0xFFC68642, 0xFF8D5524, 0xFFFFDBAC}; return sk[Math.abs(seed) % 5]; }
@@ -851,22 +862,22 @@ public class GameView extends View {
     }
     void drawPause() {
         p.setShader(null); p.setColor(0xC9000000); c.drawRect(0, 0, W, H, p);
-        float cw = W * 0.78f, ch = H * 0.46f, cx = (W - cw) / 2, cy = H * 0.27f;
-        card(cx, cy, cw, ch, 0xF2132138);
-        text("متوقف", cx + cw / 2, cy + H * 0.062f, H * 0.050f, 0xFFFFFFFF, Paint.Align.CENTER);
-        text("المباراة متوقفة", cx + cw / 2, cy + H * 0.098f, H * 0.024f, MUTED, Paint.Align.CENTER);
-        float bw = cw * 0.80f, bx = cx + cw * 0.10f, bh = H * 0.062f, by = cy + H * 0.140f;
+        float cw = W * 0.78f, ch = S() * 0.46f, cx = (W - cw) / 2, cy = S() * 0.27f;
+        card(cx, cy, cw, ch, 0xF2131B27);
+        text("متوقف", cx + cw / 2, cy + S() * 0.075f, S() * 0.058f, TEXT, Paint.Align.CENTER);
+        text("المباراة متوقفة", cx + cw / 2, cy + S() * 0.098f, S() * 0.024f, MUTED, Paint.Align.CENTER);
+        float bw = cw * 0.80f, bx = cx + cw * 0.10f, bh = S() * 0.062f, by = cy + S() * 0.140f;
         button("استئناف", bx, by, bw, bh, GREEN, new Runnable() { public void run() { click(new Runnable() { public void run() { paused = false; } }); } });
-        button("الكاميرا: " + Meta.CAM_NAMES[meta.cam()], bx, by + bh + H * 0.018f, bw, bh, BLUE, new Runnable() { public void run() { click(new Runnable() { public void run() { meta.cycleCam(); } }); } });
-        button("خروج بدون مكافأة", bx, by + 2 * (bh + H * 0.018f), bw, bh, RED, new Runnable() { public void run() { click(new Runnable() { public void run() { paused = false; sim = null; screen = mode == 1 ? S_CHALS : mode == 2 ? S_CUP : S_LADDER; } }); } });
-        text("الخروج يلغي المكافأة ولا يحتسب فوزاً", cx + cw / 2, cy + ch - H * 0.022f, H * 0.020f, MUTED, Paint.Align.CENTER);
+        button("الكاميرا: " + Meta.CAM_NAMES[meta.cam()], bx, by + bh + S() * 0.018f, bw, bh, CARD2, new Runnable() { public void run() { click(new Runnable() { public void run() { meta.cycleCam(); } }); } });
+        button("خروج بدون مكافأة", bx, by + 2 * (bh + S() * 0.018f), bw, bh, 0xFF3A1B1B, new Runnable() { public void run() { click(new Runnable() { public void run() { paused = false; sim = null; screen = mode == 1 ? S_CHALS : mode == 2 ? S_CUP : S_LADDER; } }); } });
+        text("الخروج يلغي المكافأة ولا يحتسب فوزاً", cx + cw / 2, cy + ch - S() * 0.022f, S() * 0.020f, MUTED, Paint.Align.CENTER);
     }
     // ---------------- PRE-MATCH GUIDE (separate screen, never overlays play) ----------------
     void drawTutScreen() {
         bg(); stadiumBackdrop(0.0f, 0.55f);
-        text("طريقة اللعب", W / 2, H * 0.125f, H * 0.085f, 0xFFFFD54F, Paint.Align.CENTER);
+        text("طريقة اللعب", W / 2, S() * 0.125f, S() * 0.085f, 0xFFFFD54F, Paint.Align.CENTER);
         String[] labels = {"حرّك", "سدّد", "ارفع", "مرّر", "القوى"};
-        int[] cols = {0xFF78909C, 0xFF2EBD59, 0xFFFB8C00, 0xFF2979FF, 0xFF1565C0};
+        int[] cols = {0xFF78909C, ACCENT, 0xFFFB8C00, 0xFF2979FF, 0xFF1565C0};
         String[] descs = {
             "اسحب بأي مكان بيسار الشاشة لتحريك لاعبك",
             "الزر الأخضر: اضغط مطوّلاً لشحن القوة، والعصا فوق أو تحت للزاوية",
@@ -874,26 +885,26 @@ public class GameView extends View {
             "الزر الأزرق: تمريرة للزميل المعلَّم بدائرة زرقاء",
             "أزرار القوى بالأعلى: لكل قوة عدد استخدامات محدود بالمباراة",
         };
-        float y0 = H * 0.20f, rh = H * 0.113f;
+        float y0 = S() * 0.20f, rh = S() * 0.135f;
         for (int i = 0; i < 5; i++) {
             float y = y0 + i * rh;
             panel(W * 0.05f, y, W * 0.9f, rh * 0.84f, 0xDD13233B);
             glossCircle(W * 0.13f, y + rh * 0.42f, rh * 0.35f, cols[i]);
             text(labels[i], W * 0.13f, y + rh * 0.42f + rh * 0.11f, rh * 0.28f, 0xFFFFFFFF, Paint.Align.CENTER);
-            wrapR(descs[i], W * 0.92f, y + rh * 0.30f, W * 0.68f, H * 0.024f, 0xFFE3F2FD, H * 0.032f);
+            wrapR(descs[i], W * 0.92f, y + rh * 0.30f, W * 0.68f, S() * 0.024f, 0xFFE3F2FD, S() * 0.032f);
         }
-        text("بدون الكرة: «سدّد» تصبح «اخطف» و«مرّر» تصبح «بدّل»", W / 2, H * 0.815f, H * 0.04f, 0xFFB3E5FC, Paint.Align.CENTER);
-        button("ابدأ المباراة", W * 0.3f, H * 0.85f, W * 0.4f, H * 0.11f, 0xFF1E9E5A, new Runnable() { public void run() { click(new Runnable() { public void run() { meta.setTutorialDone(); if (pendingSim != null) beginMatch(pendingSim); pendingSim = null; } }); } });
+        text("بدون الكرة: «سدّد» تصبح «اخطف» و«مرّر» تصبح «بدّل»", W / 2, S() * 0.815f, S() * 0.04f, 0xFFB3E5FC, Paint.Align.CENTER);
+        button("ابدأ المباراة", W * 0.3f, S() * 0.85f, W * 0.4f, S() * 0.11f, ACCENT, new Runnable() { public void run() { click(new Runnable() { public void run() { meta.setTutorialDone(); if (pendingSim != null) beginMatch(pendingSim); pendingSim = null; } }); } });
     }
     void callout(String t, float tx, float ty, float lx, float ly) {
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(5); p.setColor(0xFFFFEB3B); c.drawLine(lx, ly, tx, ty, p); p.setStyle(Paint.Style.FILL); c.drawCircle(tx, ty, 10, p);
-        float sz = fit(t, W * 0.4f, H * 0.042f); tp.setTextSize(sz); float w = tp.measureText(t) + 36; panel(lx - w / 2, ly - sz * 1.2f, w, sz * 1.8f, 0xFF263238); text(t, lx, ly, sz, 0xFFFFFFFF, Paint.Align.CENTER);
+        float sz = fit(t, W * 0.4f, S() * 0.042f); tp.setTextSize(sz); float w = tp.measureText(t) + 36; panel(lx - w / 2, ly - sz * 1.2f, w, sz * 1.8f, 0xFF263238); text(t, lx, ly, sz, 0xFFFFFFFF, Paint.Align.CENTER);
     }
     // ---------------- RESULT ----------------
     void drawResult() {
         bg(); Meta.Result r = result; if (r == null) return;
         float cw = W * 0.88f, ch = H * 0.72f, cx = (W - cw) / 2, cy = H * 0.11f;
-        card(cx, cy, cw, ch, 0xF2132138);
+        card(cx, cy, cw, ch, 0xF2131B27);
         String t = r.win ? "فوز" : r.draw ? "تعادل" : "خسارة";
         int tc = r.win ? GOLD : r.draw ? MUTED : 0xFFFF8A80;
         text(t, cx + cw / 2, cy + H * 0.095f, H * 0.085f, tc, Paint.Align.CENTER);
@@ -919,12 +930,12 @@ public class GameView extends View {
         boolean hasNext = mode != 2 && r.win && ((mode == 0 && oppIdx < Meta.LADDER.length - 1) || (mode == 1 && chalIdx < Meta.CHALS.length - 1));
         if (hasNext) {
             button("التالي", cx + cw * 0.06f, by, bw, bh, GREEN, new Runnable() { public void run() { click(new Runnable() { public void run() { if (mode == 1) startChallenge(chalIdx + 1); else startMatch(oppIdx + 1); } }); } });
-            button("إعادة", cx + cw * 0.52f, by, bw, bh, 0xFF2A3A52, new Runnable() { public void run() { click(new Runnable() { public void run() { restart(); } }); } });
+            button("إعادة", cx + cw * 0.52f, by, bw, bh, 0xFF1A2433, new Runnable() { public void run() { click(new Runnable() { public void run() { restart(); } }); } });
         } else {
             button(mode == 2 ? "الكأس" : "إعادة", cx + cw * 0.06f, by, bw, bh, mode == 2 ? GOLD : GREEN, new Runnable() { public void run() { click(new Runnable() { public void run() { if (mode == 2) screen = S_CUP; else restart(); } }); } });
-            button("المسيرة", cx + cw * 0.52f, by, bw, bh, 0xFF2A3A52, new Runnable() { public void run() { click(new Runnable() { public void run() { screen = mode == 1 ? S_CHALS : S_LADDER; } }); } });
+            button("المسيرة", cx + cw * 0.52f, by, bw, bh, 0xFF1A2433, new Runnable() { public void run() { click(new Runnable() { public void run() { screen = mode == 1 ? S_CHALS : S_LADDER; } }); } });
         }
-        button("القائمة", cx + cw * 0.29f, by + bh + H * 0.016f, cw * 0.42f, bh * 0.82f, 0xFF3A3F4A, new Runnable() { public void run() { click(new Runnable() { public void run() { screen = S_MENU; } }); } });
+        button("القائمة", cx + cw * 0.29f, by + bh + H * 0.016f, cw * 0.42f, bh * 0.82f, 0xFF1A2433, new Runnable() { public void run() { click(new Runnable() { public void run() { screen = S_MENU; } }); } });
         for (Part q : parts) { p.setColor(q.c); c.drawRect(q.x, q.y, q.x + q.size, q.y + q.size * 0.6f, p); }
     }
 
