@@ -41,6 +41,8 @@ public class Sfx {
             if (was || musicOn) { if (musicOn) music.start(); }
         } catch (Throwable e) { music = null; }
     }
+    /** Crowd volume multiplier (1 = normal). Used to swell the roar on goals and settle it after. */
+    public void setCrowdLevel(float v) { try { if (crowd != null) crowd.setVolume(0.22f * v, 0.22f * v); } catch (Throwable e) {} }
     public void setCrowd(boolean on) { try { if (crowd == null) return; if (on && sfxOn) { if (!crowd.isPlaying()) crowd.start(); } else if (crowd.isPlaying()) crowd.pause(); } catch (Throwable e) {} }
     public void startMusic() { try { if (musicOn && music != null && !music.isPlaying()) music.start(); } catch (Throwable e) {} }
     public void pauseMusic() { try { if (music != null && music.isPlaying()) music.pause(); } catch (Throwable e) {} }
@@ -121,3 +123,4 @@ public class Sfx {
     static void put(byte[] h, int off, String s) { for (int i = 0; i < s.length(); i++) h[off + i] = (byte) s.charAt(i); }
     static void le(byte[] h, int off, int v, int n) { for (int i = 0; i < n; i++) h[off + i] = (byte) ((v >> (8 * i)) & 255); }
 }
+

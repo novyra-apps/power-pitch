@@ -1,0 +1,23 @@
+plugins { id 'java' }
+repositories { mavenCentral(); maven { url 'https://dl.google.com/dl/android/maven2' } }
+def AJ = '/home/sandbox/dev/android/android-35/android.jar'
+dependencies {
+    compileOnly files(AJ)
+    testCompileOnly files(AJ)
+    testRuntimeOnly files(AJ)
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+    testImplementation files('/home/sandbox/dev/libs/monitor-classes.jar')
+}
+sourceSets {
+    main { java { srcDirs = ['src'] } }
+    test { java { srcDirs = ['test'] } }
+}
+test {
+    useJUnit()
+    systemProperty 'robolectric.logging', 'stdout'
+    testLogging { showStandardStreams = true; events 'passed','failed','skipped' }
+    maxHeapSize = '1200m'
+}
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }

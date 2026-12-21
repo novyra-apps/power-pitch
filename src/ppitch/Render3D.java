@@ -32,14 +32,14 @@ public class Render3D {
         float kf = Math.min(1f, dt * 5f);
         flX += (Sim.clamp(bx, 6f, 96f) - flX) * kf;
         flZ += (Sim.clamp(bz, 8f, 52f) - flZ) * kf;
-        if (view == 1) { camX = smX; camY = 11.5f; camZ = -17f; lookAt(smX, 0.5f, smZ + 4f); }
+        if (view == 1) { camX = smX; camY = 9.5f; camZ = -13f; lookAt(smX, 1.0f, smZ + 6f); }
         else if (view == 2) { float cz = 30f + (smZ - 30f) * 0.25f; camX = -30f + (smX - 50f) * 0.15f; camY = 21f; camZ = cz; lookAt(56f + (smX - 50f) * 0.3f, 0f, cz); }
         else {
             // behind the ball, looking down the pitch: the goal you attack stays on screen
-            camX = Sim.clamp(flX - 24f, -26f, 66f);
-            camY = 8.6f + Sim.clamp((flX - camX) / 42f, 0f, 1f) * 3.6f;
-            camZ = 30f + (flZ - 30f) * 0.55f;
-            lookAt(flX + 9f, 1.0f, 30f + (flZ - 30f) * 0.9f);
+            camX = Sim.clamp(flX - 21f, -22f, 62f);
+            camY = 9.6f + Sim.clamp((flX - camX) / 36f, 0f, 1f) * 3.2f;
+            camZ = 30f + (flZ - 30f) * 0.52f;
+            lookAt(flX + 15f, 1.6f, 30f + (flZ - 30f) * 0.88f);
         }
         zoom += (zoomT - zoom) * Math.min(1f, dt * 6f);
         shX = shakeX; shY = shakeY;
@@ -367,3 +367,4 @@ public class Render3D {
         cap(r.x - dx * 1.5f, y, r.y - dz * 1.5f, r.x - dx * 2.6f, y, r.y - dz * 2.6f, 0.4f, 0xFFFF9800);
     }
 }
+

@@ -1,7 +1,15 @@
 out/
+build/
+.gradle/
 *.apk
+*.aab
 *.idsig
 *.zip
 *.keystore
+*.jks
+keystore.properties
+local.properties
 src_v01/
 parts/
+.idea/
+.DS_Store

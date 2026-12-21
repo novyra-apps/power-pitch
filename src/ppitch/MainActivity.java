@@ -35,3 +35,4 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() { super.onDestroy(); sfx.release(); }
     @Override public void onBackPressed() { if (view != null && view.screen == GameView.S_MATCH) { view.paused = true; } else if (view != null && view.screen != GameView.S_MENU) { view.screen = GameView.S_MENU; } else super.onBackPressed(); }
 }
+

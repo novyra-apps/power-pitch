@@ -49,16 +49,26 @@ public class Meta {
         return c;
     }
 
-    public static class Opp { public String name; public int color; public int boss; public Opp(String n, int c, int b) { name = n; color = c; boss = b; } }
+    public static class Opp { public String name; public int color; public int boss, style; public Opp(String n, int c, int b, int st) { name = n; color = c; boss = b; style = st; } }
+    /** Each rival plays its own way, so the ladder reads as twelve teams rather than twelve difficulty numbers. */
+    public static final String[] STYLE_NAMES = {"متوازن", "ضغط عالٍ", "مرتدّات", "دفاع متكتل"};
     public static final Opp[] LADDER = {
-        new Opp("نجوم الحي", 0xFFE8344E, 0), new Opp("أسود الشارع", 0xFFF28C28, 0), new Opp("فرسان الرمل", 0xFFC9A227, 0),
-        new Opp("حامي البوابة (زعيم)", 0xFF7A1FA2, 1),
-        new Opp("عواصف الشمال", 0xFF2FA8CC, 0), new Opp("ذئاب الليل", 0xFF3B3B58, 0), new Opp("صقور الجبل", 0xFF2E7D32, 0),
-        new Opp("سيّد الجليد (زعيم)", 0xFF1E88E5, 2),
-        new Opp("نيران الجنوب", 0xFFD84315, 0), new Opp("ملوك الدلتا", 0xFFAD1457, 0), new Opp("حرس الذهب", 0xFFFFB300, 0),
-        new Opp("بطل العالم (زعيم)", 0xFF000000, 3)
+        new Opp("نجوم الحي", 0xFFE8344E, 0, Sim.STYLE_BALANCED), new Opp("أسود الشارع", 0xFFF28C28, 0, Sim.STYLE_PRESS), new Opp("فرسان الرمل", 0xFFC9A227, 0, Sim.STYLE_BALANCED),
+        new Opp("حامي البوابة (زعيم)", 0xFF7A1FA2, 1, Sim.STYLE_PARK),
+        new Opp("عواصف الشمال", 0xFF2FA8CC, 0, Sim.STYLE_PRESS), new Opp("ذئاب الليل", 0xFF3B3B58, 0, Sim.STYLE_COUNTER), new Opp("صقور الجبل", 0xFF2E7D32, 0, Sim.STYLE_BALANCED),
+        new Opp("سيّد الجليد (زعيم)", 0xFF1E88E5, 2, Sim.STYLE_COUNTER),
+        new Opp("نيران الجنوب", 0xFFD84315, 0, Sim.STYLE_PRESS), new Opp("ملوك الدلتا", 0xFFAD1457, 0, Sim.STYLE_BALANCED), new Opp("حرس الذهب", 0xFFFFB300, 0, Sim.STYLE_PARK),
+        new Opp("بطل العالم (زعيم)", 0xFF000000, 3, Sim.STYLE_PRESS)
     };
 
+    // ----- Arabic number agreement: one / two / 3-10 / 11+ -----
+    public static String ar(int n, String one, String two, String few) {
+        if (n == 1) return one;
+        if (n == 2) return two;
+        if (n >= 3 && n <= 10) return n + " " + few;
+        return n + " " + one.replace("اً واحداً", "").replace(" واحدة", "").replace(" واحد", "");
+    }
+    public static String rounds(int n) { return ar(n, "جولة واحدة", "جولتين", "جولات"); }
     // ----- mission types -----
     public static final String[] MISSION_TEXT = {"سجّل %d أهداف", "افز بـ %d مباريات", "افز دون أن تستقبل هدفاً", "سجّل %d هدفاً بتسديدة ملتوية", "استخدم القوى %d مرات", "اخطف الكرة %d مرات"};
 
@@ -70,6 +80,13 @@ public class Meta {
     public int coins() { return kv.get("coins", 100); }
     public void addCoins(int n) { kv.put("coins", Math.max(0, coins() + n)); kv.commit(); }
     public int trophies() { return kv.get("trophies", 0); }
+    // ----- daily gift (replaces the old rewarded-ad placeholder) -----
+    public boolean giftReady() { return kv.get("giftDay", -1) != today(); }
+    public int giftAmount() { return 50; }
+    public boolean claimGift() { if (!giftReady()) return false; kv.put("giftDay", today()); addCoins(giftAmount()); return true; }
+    public int leagueTitles() { return kv.get("lgTitles", 0); }
+    public int matchesPlayed() { return wins() + losses(); }
+    public int losses() { return kv.get("losses", 0); }
     public int ladderOpen() { return kv.get("ladder", 0); } // index of highest unlocked opponent
     public boolean tutorialDone() { return kv.get("tut", 0) == 1; }
     public int matchLen() { return kv.get("mlen", 90); }
@@ -174,13 +191,25 @@ public class Meta {
     public int missionProgress(int i) { return kv.get("mp" + i, 0); }
     public boolean missionClaimed(int i) { return kv.get("mc" + i, 0) == 1; }
     public boolean missionDone(int i) { return missionProgress(i) >= mTarget[i]; }
-    public String missionText(int i) { String s = MISSION_TEXT[mType[i]]; return s.contains("%d") ? String.format(s, mTarget[i]) : s; }
+    public String missionText(int i) {
+        int n = mTarget[i];
+        switch (mType[i]) {
+            case 0: return "سجّل " + ar(n, "هدفاً واحداً", "هدفين", "أهداف");
+            case 1: return "افز بـ " + ar(n, "مباراة واحدة", "مباراتين", "مباريات");
+            case 3: return "سجّل " + ar(n, "هدفاً ملتوياً واحداً", "هدفين ملتويين", "أهداف ملتوية");
+            case 4: return "استخدم القوى " + ar(n, "مرة واحدة", "مرتين", "مرات");
+            case 5: return "اخطف الكرة " + ar(n, "مرة واحدة", "مرتين", "مرات");
+            default: return "افز دون أن تستقبل هدفاً";
+        }
+    }
     public boolean claim(int i) { if (!missionDone(i) || missionClaimed(i)) return false; kv.put("mc" + i, 1); kv.put("coins", coins() + mReward[i]); kv.commit(); return true; }
     void bump(int type, int n) { for (int i = 0; i < 3; i++) if (mType[i] == type && !missionClaimed(i)) kv.put("mp" + i, Math.min(mTarget[i], missionProgress(i) + n)); }
 
 
     // ----- team identity -----
-    public static final String[] TEAM_NAMES = {"أنت", "نسور الحارة", "صقور القوى", "فهود المدينة", "رعد الشرق", "أبطال الليل", "نجوم الفجر", "أسود الأطلس"};
+    public static final String[] TEAM_NAMES = {"فريقي", "نسور الحارة", "صقور القوى", "فهود المدينة", "رعد الشرق", "أبطال الليل", "نجوم الفجر", "أسود الأطلس"};
+    public boolean onboarded() { return kv.get("ob", 0) == 1; }
+    public void setOnboarded() { kv.put("ob", 1); kv.commit(); }
     public int crest() { return kv.get("crest", 0); }
     public void setCrest(int c) { kv.put("crest", ((c % 6) + 6) % 6); kv.commit(); }
     public int teamNameIdx() { return kv.get("tname", 0); }
@@ -208,6 +237,7 @@ public class Meta {
     }
     public Result finishCup(Sim s) {
         ensureDay(today()); Result r = new Result(); r.goalsFor = s.t[0].goals; r.goalsAgainst = s.t[1].goals; r.win = s.winner == 0; r.draw = s.winner == 2;
+        fillStats(r, s);
         bump(0, r.goalsFor); if (r.win) bump(1, 1); if (r.win && s.cleanSheet()) bump(2, 1); bump(3, s.userCurveGoals); bump(4, s.userPowers); bump(5, s.userTackles);
         kv.put("goalsT", goalsTotal() + r.goalsFor);
         int st = cupStage();
@@ -221,12 +251,18 @@ public class Meta {
     }
 
     // ----- matches -----
-    public static class Result { public boolean win, draw; public int coins, trophyDelta, goalsFor, goalsAgainst; public int[] chestCards; public int[] chestChars; public int chestTier = -1; public boolean unlockedNext; }
+    public static class Result { public boolean win, draw; public int coins, trophyDelta, goalsFor, goalsAgainst; public int[] chestCards; public int[] chestChars; public int chestTier = -1; public boolean unlockedNext;
+        public int shotsFor, shotsAgainst, savesFor, savesAgainst, possFor; public String extra; }
+    static void fillStats(Result r, Sim s) {
+        r.shotsFor = s.shots0; r.shotsAgainst = s.shots1; r.savesFor = s.saves0; r.savesAgainst = s.saves1;
+        int tot = s.poss0 + s.poss1; r.possFor = tot <= 0 ? 50 : Math.round(100f * s.poss0 / tot);
+    }
 
     public Result finishMatch(int oppIdx, Sim s) {
         ensureDay(today());
         Result r = new Result(); r.goalsFor = s.t[0].goals; r.goalsAgainst = s.t[1].goals;
         r.win = s.winner == 0; r.draw = s.winner == 2;
+        fillStats(r, s);
         bump(0, r.goalsFor); if (r.win) bump(1, 1); if (r.win && s.cleanSheet()) bump(2, 1);
         bump(3, s.userCurveGoals); bump(4, s.userPowers); bump(5, s.userTackles);
         kv.put("goalsT", goalsTotal() + r.goalsFor);
@@ -240,7 +276,7 @@ public class Meta {
             for (int i = 0; i < n; i++) { int c = rr.nextInt(CHARS.length); r.chestChars[i] = c; kv.put("cd" + c, cards(c) + 1); }
             if (oppIdx == ladderOpen() && oppIdx < LADDER.length - 1) { kv.put("ladder", oppIdx + 1); r.unlockedNext = true; }
         } else if (r.draw) { r.coins = 10; r.trophyDelta = 0; }
-        else { r.trophyDelta = -Math.min(15, trophies()); r.coins = 8 + 2 * r.goalsFor; }
+        else { r.trophyDelta = -Math.min(15, trophies()); r.coins = 8 + 2 * r.goalsFor; kv.put("losses", losses() + 1); }
         kv.put("trophies", Math.max(0, trophies() + r.trophyDelta)); kv.put("coins", coins() + r.coins);
         kv.commit(); return r;
     }
@@ -250,7 +286,12 @@ public class Meta {
         Opp o = LADDER[oppIdx]; int arSel = arenaSel(); int arId = arSel == 0 ? new java.util.Random(seed).nextInt(4) : arSel == 5 ? oppIdx : arSel - 1; Sim s = new Sim(seed, Sim.Arena.of(arId));
         s.setupTeam(0, teamStats(), equippedList(), powerLevels(), 0f, true, kit(), 0);
         s.t[0].aiLevel = 6f;
-        float d = oppIdx + 1; float base = 3.0f + d * 0.32f; if (o.boss > 0) base += 0.7f;
+        // Scale off the player's own squad so the ladder ramps with his progress instead of hitting a wall.
+        float ua = 0f; float[][] us = teamStats();
+        for (int i = 0; i < 5; i++) ua += (us[i][0] + us[i][1] + us[i][2] + us[i][3]) / 4f;
+        ua /= 5f;
+        float d = oppIdx + 1;
+        float base = Sim.clamp(ua * 0.93f + (oppIdx - 5) * 0.16f + (o.boss > 0 ? 0.45f : 0f), 2.5f, 9.6f);
         float[][] st = new float[5][];
         for (int i = 0; i < 5; i++) { float sp = base, sh = base, df = base, kp = base; if (i == 0) { kp = base + 1.2f + (o.boss > 0 ? 1.5f : 0); } if (i == 4) sh += 0.8f; st[i] = new float[]{sp, sh, df, kp}; }
         int[] pw = new int[4]; java.util.Random r = new java.util.Random(seed ^ 0x5bd1e995L); int[] all = {0, 1, 2, 3, 4, 5};
@@ -258,7 +299,7 @@ public class Meta {
         for (int i = 0; i < 4; i++) pw[i] = all[i];
         int[] pl = new int[6]; for (int i = 0; i < 6; i++) pl[i] = 1 + (int) (d / 3f);
         int kitOpp = 1; for (int k = 0; k < KIT_COLOR.length; k++) if (KIT_COLOR[k] == o.color) kitOpp = k;
-        s.setupTeam(1, st, pw, pl, 2.5f + d * 0.45f + (o.boss > 0 ? 1.0f : 0f), false, -1, o.boss > 0 ? 1 : 0);
+        s.setupTeam(1, st, pw, pl, 2.6f + oppIdx * 0.30f + (o.boss > 0 ? 0.8f : 0f), false, -1, o.boss > 0 ? 1 : 0, o.style);
         for (int i = 0; i < 5; i++) s.t[0].p[i].name = CHARS[lineup(i)].name;
         for (int i = 0; i < 5; i++) s.t[1].p[i].name = Sim.NAMES[(oppIdx * 7 + i * 5 + 3) % Sim.NAMES.length];
         s.t[1].kit = -1; s.keeperCtl = keeperCtl(); s.keeperMode = keeperMode(); s.matchLen = matchLen(); s.extraLen = s.matchLen >= 150 ? 45f : 30f; s.kickoff(0); return s;
@@ -296,6 +337,7 @@ public class Meta {
 
     public Result finishChallenge(int ci, Sim s) {
         ensureDay(today()); Chal c = CHALS[ci]; Result r = new Result(); r.goalsFor = s.t[0].goals; r.goalsAgainst = s.t[1].goals; r.win = s.winner == 0; r.draw = s.winner == 2;
+        fillStats(r, s);
         bump(0, r.goalsFor); bump(3, s.userCurveGoals); bump(4, s.userPowers); bump(5, s.userTackles);
         if (r.win) {
             bump(1, 1);
@@ -304,4 +346,79 @@ public class Meta {
         } else r.coins = 5;
         kv.put("coins", coins() + r.coins); kv.commit(); return r;
     }
+
+    // ----- league season: 8 teams, single round robin, 7 matchdays -----
+    public static final int LG_N = 8;
+    public int lgOn() { return kv.get("lgOn", 0); }
+    public int lgSeed() { return kv.get("lgSeed", 1); }
+    public int lgRound() { return kv.get("lgRound", 0); }
+    public void leagueStart() {
+        kv.put("lgOn", 1); kv.put("lgSeed", (int) (System.nanoTime() & 0x7fffffff)); kv.put("lgRound", 0);
+        for (int i = 0; i < LG_N; i++) { kv.put("lgF" + i, 0); kv.put("lgA" + i, 0); }
+        kv.commit();
+    }
+    public boolean lgOver() { return lgRound() >= LG_N - 1; }
+    /** The rival he faces this round: the seven league teams in ascending order. */
+    public int lgOppIdx() { return Math.min(LADDER.length - 1, lgRound() % (LG_N - 1)); }
+    static int[] lgPairs(int r) {
+        int[] p = new int[8];
+        p[0] = 0; p[1] = 1 + (r % (LG_N - 1));
+        int k = 2;
+        for (int i = 1; i <= 3; i++) { p[k++] = ((r + i) % (LG_N - 1)) + 1; p[k++] = ((r - i + LG_N - 1) % (LG_N - 1)) + 1; }
+        return p;
+    }
+    int lgStrength(int team) { return team == 0 ? 4 + ladderOpen() / 2 : 4 + (team - 1); }
+    static int lgGoals(int a, int b, Random r) {
+        float lam = 1.15f + (a - b) * 0.07f;
+        int g = 0; for (int i = 0; i < 5; i++) if (r.nextFloat() < lam / 3.2f) g++;
+        return g;
+    }
+    /** rows: {team, played, gf, ga, pts, gd} sorted best first. */
+    public int[][] lgTable() {
+        int n = LG_N; int[][] rows = new int[n][6];
+        for (int i = 0; i < n; i++) rows[i][0] = i;
+        int played = Math.min(lgRound(), n - 1);
+        for (int r = 0; r < played; r++) {
+            int[] p = lgPairs(r);
+            for (int f = 0; f < 4; f++) {
+                int x = p[f * 2], y = p[f * 2 + 1], gx, gy;
+                if (x == 0 || y == 0) { gx = x == 0 ? kv.get("lgF" + r, 0) : kv.get("lgA" + r, 0); gy = x == 0 ? kv.get("lgA" + r, 0) : kv.get("lgF" + r, 0); }
+                else { Random rr = new Random(lgSeed() * 131L + r * 977L + Math.min(x, y) * 31L + Math.max(x, y)); gx = lgGoals(lgStrength(x), lgStrength(y), rr); gy = lgGoals(lgStrength(y), lgStrength(x), rr); }
+                rows[x][1]++; rows[y][1]++; rows[x][2] += gx; rows[x][3] += gy; rows[y][2] += gy; rows[y][3] += gx;
+                if (gx > gy) rows[x][4] += 3; else if (gy > gx) rows[y][4] += 3; else { rows[x][4]++; rows[y][4]++; }
+            }
+        }
+        for (int i = 0; i < n; i++) rows[i][5] = rows[i][2] - rows[i][3];
+        java.util.Arrays.sort(rows, new java.util.Comparator<int[]>() {
+            public int compare(int[] a, int[] b) { if (a[4] != b[4]) return b[4] - a[4]; if (a[5] != b[5]) return b[5] - a[5]; return b[2] - a[2]; }
+        });
+        return rows;
+    }
+    public String lgName(int team) { return team == 0 ? teamName() : LADDER[team - 1].name.replace(" (زعيم)", ""); }
+    public int lgPos() { int[][] t = lgTable(); for (int i = 0; i < t.length; i++) if (t[i][0] == 0) return i + 1; return 0; }
+    public Sim buildLeagueMatch(long seed) { return buildMatch(lgOppIdx(), seed); }
+    public Result finishLeague(Sim s) {
+        ensureDay(today());
+        Result r = new Result(); r.goalsFor = s.t[0].goals; r.goalsAgainst = s.t[1].goals; r.win = s.winner == 0; r.draw = s.winner == 2;
+        fillStats(r, s);
+        bump(0, r.goalsFor); if (r.win) bump(1, 1); if (r.win && s.cleanSheet()) bump(2, 1);
+        bump(3, s.userCurveGoals); bump(4, s.userPowers); bump(5, s.userTackles);
+        kv.put("goalsT", goalsTotal() + r.goalsFor);
+        int round = lgRound();
+        kv.put("lgF" + round, r.goalsFor); kv.put("lgA" + round, r.goalsAgainst);
+        kv.put("lgRound", round + 1);
+        if (r.win) { kv.put("wins", wins() + 1); r.coins = 45; r.trophyDelta = 12; }
+        else if (r.draw) { r.coins = 20; }
+        else { kv.put("losses", losses() + 1); r.coins = 12; r.trophyDelta = -6; }
+        if (lgRound() >= LG_N - 1) {
+            int pos = lgPos();
+            if (pos == 1) { r.coins += 400; r.chestTier = 2; r.extra = "بطل الدوري!"; kv.put("lgTitles", leagueTitles() + 1); r.trophyDelta += 80; }
+            else if (pos <= 3) { r.coins += 150; r.chestTier = 1; r.extra = "المركز " + pos + " في الدوري"; }
+            else { r.coins += 40; r.extra = "أنهيت الدوري في المركز " + pos; }
+            if (r.chestTier >= 0) { int n = r.chestTier == 2 ? 6 : 3; r.chestCards = new int[n]; r.chestChars = new int[n]; Random rr = new Random(System.nanoTime()); for (int i = 0; i < n; i++) { int c = rr.nextInt(CHARS.length); r.chestChars[i] = c; kv.put("cd" + c, cards(c) + 1); } }
+        }
+        kv.put("trophies", Math.max(0, trophies() + r.trophyDelta)); kv.put("coins", coins() + r.coins);
+        kv.commit(); return r;
+    }
 }
+

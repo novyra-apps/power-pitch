@@ -13,7 +13,9 @@ public class Sim {
     public static final float[] P_DUR = {3, 5, 0, 5, 6, 4};
     // events
     public static final String[] NAMES = {"سالم","كريم","يوسف","ماجد","رامي","عمر","زياد","فارس","بشار","نايف","طلال","حمزة","سامي","وليد","جابر","عدنان","منير","خالد","أمين","نبيل","سيف","مروان","أنس","رياض"};
-    public static final int E_GOAL = 1, E_SHOT = 2, E_PASS = 3, E_TACKLE = 4, E_SAVE = 5, E_POWER = 6, E_WHISTLE = 7, E_HIT = 8;
+    public static final int E_GOAL = 1, E_SHOT = 2, E_PASS = 3, E_TACKLE = 4, E_SAVE = 5, E_POWER = 6, E_WHISTLE = 7, E_HIT = 8, E_HALF = 9;
+    // opponent playing styles: how a team behaves without the ball and how it breaks
+    public static final int STYLE_BALANCED = 0, STYLE_PRESS = 1, STYLE_COUNTER = 2, STYLE_PARK = 3;
 
     public static class Ev { public int type, team, arg; public Player who; public Ev(int t, int tm) { type = t; team = tm; } }
 
@@ -57,6 +59,7 @@ public class Sim {
         public float[] cd = new float[4];
         public int[] uses = new int[4]; // limited uses per match
         public float magnet, aiLevel; public int goals;
+        public int style; public float baseAi; // baseAi = difficulty the team was built with; aiLevel drifts around it
         public boolean isUser;
         public int kit, boss;
     }
@@ -70,20 +73,22 @@ public class Sim {
     public float time, matchLen = 90f, extraLen = 30f;
     public boolean keeperCtl; public int keeperMode = 1; public static final float DIVE_OFF = 10f; public int userTarget, mods; public boolean userPowersOff;
     public float lastShotCharge;
-    public boolean golden, over, kickoffPause; public float pause; public int lastScorer = -1;
+    public boolean golden, over, kickoffPause, halfSent; public float pause, adaptT = 2f; public int lastScorer = -1;
     public int winner = -1; // 0 user, 1 opp, 2 draw
     public Player active; public float manualT;
     public float moveX, moveY; // user input
     // stats for missions
     public int userTackles, userPowers, userCurveGoals, userShots;
+    public int shots0, shots1, poss0, poss1, saves0, saves1; // full-time stats
     public float goalFlash;
     public boolean cleanSheet() { return t[1].goals == 0; }
 
     public Sim(long seed, Arena arena) { this.rng = new Random(seed); this.arena = arena; }
 
     /** stats: per role {spd, shoot, def, keep} on 1..10 scale. */
-    public void setupTeam(int ti, float[][] stats, int[] powers, int[] powerLvl, float aiLevel, boolean user, int kit, int boss) {
-        Team tm = new Team(); t[ti] = tm; tm.isUser = user; tm.aiLevel = aiLevel; tm.kit = kit; tm.boss = boss;
+    public void setupTeam(int ti, float[][] stats, int[] powers, int[] powerLvl, float aiLevel, boolean user, int kit, int boss) { setupTeam(ti, stats, powers, powerLvl, aiLevel, user, kit, boss, STYLE_BALANCED); }
+    public void setupTeam(int ti, float[][] stats, int[] powers, int[] powerLvl, float aiLevel, boolean user, int kit, int boss, int style) {
+        Team tm = new Team(); t[ti] = tm; tm.isUser = user; tm.aiLevel = aiLevel; tm.baseAi = aiLevel; tm.style = style; tm.kit = kit; tm.boss = boss;
         float[] hu = {3, 22, 45, 45, 62}; float[] hy = {30, 30, 11, 49, 30};
         for (int i = 0; i < 5; i++) {
             Player p = new Player(); p.team = ti; p.role = i; p.num = i == 0 ? 1 : (i == 1 ? 4 : (i == 2 ? 7 : (i == 3 ? 11 : 9)));
@@ -130,6 +135,8 @@ public class Sim {
         if (goalFlash > 0) goalFlash -= dt;
         if (pause > 0) { pause -= dt; if (pause <= 0) { kickoffPause = false; } updateTimers(dt); return; }
         time += dt;
+        if (!halfSent && time >= matchLen * 0.5f && userTarget == 0) { halfSent = true; events.add(new Ev(E_HALF, 0)); }
+        adaptT -= dt; if (adaptT <= 0) { adaptT = 2f; adaptAI(); }
         updateTimers(dt);
         // timeout
         if (!golden && time >= matchLen) {
@@ -149,6 +156,7 @@ public class Sim {
         movePlayers(dt);
         updateRockets(dt);
         updateBall(dt);
+        if (ball.owner != null) { if (ball.owner.team == 0) poss0++; else poss1++; }
     }
 
     void updateTimers(float dt) {
@@ -165,6 +173,20 @@ public class Sim {
         if (ball.noPick > 0) ball.noPick -= dt;
         if (manualT > 0) manualT -= dt;
         if (ball.curveT > 0) ball.curveT -= dt;
+    }
+
+    /** Difficulty breathes around the built level: the opponent pushes when behind, sits on a lead, and
+     *  never drifts far from its real strength - it plays like a team, not a difficulty wall. */
+    void adaptAI() {
+        Team o = t[1]; if (o.baseAi <= 0) return;
+        float lead = t[0].goals - t[1].goals;
+        float want = o.baseAi;
+        if (lead < 0) want += Math.min(1.2f, 0.35f * -lead);            // behind: push forward
+        else if (lead > 0) want -= Math.min(0.7f, 0.25f * lead);        // ahead: manage the game
+        if (time > matchLen * 0.85f) want += lead < 0 ? 0.6f : -0.3f;   // late-game urgency
+        if (golden) want = o.baseAi + 0.4f;
+        want = clamp(want, o.baseAi - 0.8f, o.baseAi + 1.4f);
+        o.aiLevel += (want - o.aiLevel) * 0.5f;
     }
 
     void finish() {
@@ -253,6 +275,7 @@ public class Sim {
         float ballU = p.team == 0 ? ball.x : W - ball.x;
         boolean ours = ball.owner != null && ball.owner.team == p.team;
         boolean theirs = ball.owner != null && ball.owner.team != p.team;
+        boolean press = tm.style == STYLE_PRESS, counter = tm.style == STYLE_COUNTER, park = tm.style == STYLE_PARK;
         // keeper
         if (p.isKeeper()) { keeperAI(p, dt, ours); return; }
         if (ball.owner == p) { carrierAI(p, dt, lvl); return; }
@@ -267,16 +290,22 @@ public class Sim {
             float tx = ball.x, ty = ball.y;
             if (ball.owner != null) { tx = ball.owner.x - ball.owner.fx * 1.0f; ty = ball.owner.y - ball.owner.fy * 1.0f; }
             else { tx += ball.vx * 0.25f; ty += ball.vy * 0.25f; }
-            moveTo(p, tx, ty, dt, 1.0f);
-            if (theirs && p.tackleCd <= 0 && dist(p.x, p.y, ball.owner.x, ball.owner.y) < (p.giant > 0 ? 5.5f : 4.2f)) {
+            moveTo(p, tx, ty, dt, press ? 1.08f : 1.0f);
+            if (theirs && p.tackleCd <= 0 && dist(p.x, p.y, ball.owner.x, ball.owner.y) < (p.giant > 0 ? 5.5f : (press ? 4.8f : 4.2f))) {
                 p.aiT -= dt; if (p.aiT <= 0) { tackle(p); p.aiT = 0.35f + (10f - lvl) * 0.06f; }
             }
+            return;
+        }
+        // pressing sides send a second man after the ball carrier
+        if (press && theirs && ball.owner != null && !p.isKeeper() && dist(p.x, p.y, ball.owner.x, ball.owner.y) < 16f && rng.nextFloat() < 0.02f) {
+            moveTo(p, ball.owner.x - ball.owner.fx * 1.2f, ball.owner.y - ball.owner.fy * 1.2f, dt, 1.0f);
             return;
         }
         // loose ball and teammate not closest: support
         float u = p.homeU + clamp((ballU - 50f) * 0.35f, -14f, 20f);
         if (ours) u += 14f;
-        if (p.role == DEF) u = Math.min(u, ours ? 55f : 40f);
+        if (p.role == DEF) u = Math.min(u, ours ? 55f : (park ? 30f : 40f));
+        if (park) u -= 4f;
         float uy = p.homeY;
         if (ours && ball.owner != null) uy = p.homeY * 0.6f + ball.owner.y * 0.4f;
         if (theirs && p.role == DEF) uy = p.homeY * 0.5f + ball.y * 0.5f;
@@ -321,6 +350,9 @@ public class Sim {
         float tx = gx;
         if (distGoal > 30f) moveTo(p, p.x + d * 10f, ty, dt, 1f); else moveTo(p, tx - d * 6f, GOAL_Y + (p.y > GOAL_Y ? 5f : -5f), dt, 1f);
         float shootRange = 26f + lvl * 1.8f;
+        if (t[p.team].style == STYLE_COUNTER && distGoal > 30f && p.aiT <= 0 && rng.nextFloat() < 0.5f) {
+            Player tgt = bestPassTarget(p); if (tgt != null && (tgt.x - p.x) * d > 8f) { pass(p, tgt); return; }
+        }
         if (p.aiT <= 0) {
             p.aiT = 0.3f + (11f - lvl) * 0.04f;
             Player kp = t[1 - p.team].p[GK];
@@ -370,6 +402,7 @@ public class Sim {
         ball.curveShot = Math.abs(spin) > 0.25f; ball.curveT = 4f;
         p.fx = dx; p.fy = dy; saveCheck.clear(); p.kickT = 0.3f; ball.vz = 5f + 8f * power * (arena.id % 4 == 3 ? 0.8f : 0.6f); ball.z = 0.3f; lastShotCharge = power;
         if (p.team == 0) userShots++;
+        if (p.team == 0) shots0++; else shots1++;
         events.add(new Ev(E_SHOT, p.team));
     }
 
@@ -519,7 +552,7 @@ public class Sim {
             boolean toward = b.vx * d < -10f;
             float reach = 4.2f + k.keep * 0.35f + (k.shield > 0 ? 3f : 0f) + (ti == 0 && keeperMode == 2 && k.diveT > 0 && (b.y - k.y) * k.diveDir > 0 ? 3f : 0f);
             if (toward && b.z <= 3.2f && Math.abs(b.x - gx) < 16f && dist(k.x, k.y, b.x, b.y) < reach) {
-                saveCheck.add(k);
+                saveCheck.add(k); if (ti == 0) saves0++; else saves1++;
                 float p = 0.3f + 0.06f * k.keep - 0.004f * sp; if (t[ti].boss > 0) p += 0.08f;
                 if (ti == 0 && k == active && keeperCtl && keeperMode == 2) { boolean ok = k.diveT > 0 && (b.y - k.y) * k.diveDir > 0; p = clamp(p + (ok ? 0.55f : (k.diveT > 0 ? -0.1f : 0f)), 0.1f, 0.95f); }
                 else if (ti == 0 && k == active && keeperCtl) { float cl = 1f - dist(k.x, k.y, b.x, b.y) / reach; p = clamp(0.3f + 0.6f * cl + (k.diveT > 0 ? 0.3f : 0f), 0.2f, 0.95f); }
@@ -611,3 +644,4 @@ public class Sim {
     /** Time remaining (regulation or golden). */
     public float timeLeft() { return golden ? Math.max(0, matchLen + extraLen - time) : Math.max(0, matchLen - time); }
 }
+
