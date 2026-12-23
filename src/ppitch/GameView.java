@@ -358,11 +358,19 @@ public class GameView extends View {
     }
 
     // ---------------- CUP ----------------
-    void teamBox(float x, float y, float w, float h, int ladderIdx, boolean you, boolean alive, boolean hl) {
-        card(x, y, w, h, hl ? 0xFFFBF3E2 : (alive ? CARD : SAND2));
+    void teamBox(float x, float y, float w, float h, int ladderIdx, boolean you, boolean alive, boolean hl, String ph) {
+        card(x, y, w, h, hl ? 0xFFFBF3E2 : ((alive && ph == null) ? CARD : SAND2));
         if (hl) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(2f, S() * 0.0025f)); p.setColor(ACCENT); rf.set(x, y, x + w, y + h); c.drawRoundRect(rf, RAD, RAD, p); p.setStyle(Paint.Style.FILL); }
+        if (ph != null) {
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(2f, S() * 0.0018f)); p.setColor(0xFFCBC2AC);
+            p.setPathEffect(new android.graphics.DashPathEffect(new float[]{S() * 0.007f, S() * 0.006f}, 0));
+            c.drawCircle(x + h * 0.5f, y + h / 2, h * 0.25f, p);
+            p.setPathEffect(null); p.setStyle(Paint.Style.FILL);
+            line(ph, x + w - h * 0.25f, y + h * 0.64f, w - h * 1.05f, S() * 0.020f, MUTED, Paint.Align.RIGHT);
+            return;
+        }
         int col = you ? Meta.KIT_COLOR[meta.kit()] : (ladderIdx >= 0 ? Meta.LADDER[ladderIdx].color : 0xFFCBC2AC);
-        if (you && alive) crest(x + h * 0.5f, y + h / 2, h * 0.32f, meta.crest(), col); else { p.setColor(alive ? col : 0xFFCBC2AC); c.drawCircle(x + h * 0.5f, y + h / 2, h * 0.28f, p); }
+        if (you) crest(x + h * 0.5f, y + h / 2, h * 0.32f, meta.crest(), alive ? col : 0xFFCBC2AC); else { p.setColor(alive ? col : 0xFFCBC2AC); c.drawCircle(x + h * 0.5f, y + h / 2, h * 0.28f, p); }
         String nm = you ? meta.teamName() : (ladderIdx >= 0 ? Meta.LADDER[ladderIdx].name.replace(" (زعيم)", "") : "؟");
         line(nm, x + w - h * 0.25f, y + h * 0.64f, w - h * 1.05f, S() * 0.022f, alive ? TEXT : MUTED, Paint.Align.RIGHT);
     }
@@ -370,11 +378,11 @@ public class GameView extends View {
         line("لم تُلعب بعد", x + w / 2f, yTop - S() * 0.018f, w * 0.9f, S() * 0.022f, CHALK_X, Paint.Align.CENTER);
     }
 
-    void cupPair(float x, float yc, float bw, float bh, int top, boolean topYou, boolean topAlive, boolean topHl,
-                 int bot, boolean botYou, boolean botAlive, boolean botHl) {
+    void cupPair(float x, float yc, float bw, float bh, int top, boolean topYou, boolean topAlive, boolean topHl, String topPh,
+                 int bot, boolean botYou, boolean botAlive, boolean botHl, String botPh) {
         float y1 = yc - bh - S() * 0.004f, y2 = yc + S() * 0.004f;
-        teamBox(x, y1, bw, bh, top, topYou, topAlive, topHl);
-        teamBox(x, y2, bw, bh, bot, botYou, botAlive, botHl);
+        teamBox(x, y1, bw, bh, top, topYou, topAlive, topHl, topPh);
+        teamBox(x, y2, bw, bh, bot, botYou, botAlive, botHl, botPh);
     }
     void cupLink(float x1, float yc1, float x2, float yc2, boolean pending) {
         p.setShader(null); p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(4f);
@@ -410,21 +418,32 @@ public class GameView extends View {
         for (int k = 0; k < 4; k++) {
             float yc = S() * 0.29f + k * S() * 0.165f; qc[k] = yc;
             boolean yourRound = st == 0 && k == 0;
-            cupPair(cx0, yc, bw, bh, qf[k][0], qf[k][0] == -2, true, yourRound, qf[k][1], false, true, yourRound);
+            cupPair(cx0, yc, bw, bh, qf[k][0], qf[k][0] == -2, qf[k][0] != -2 || st != 4, yourRound, null, qf[k][1], false, true, yourRound, null);
         }
         int semiOpp = Math.min(b[7], meta.ladderOpen() + 2), finOpp = Math.min(b[10], meta.ladderOpen() + 3);
+        int out = meta.cupOut();
+        boolean live = st >= 0 && st <= 2;                       // still in the competition
+        boolean semisReady = (live && st >= 1) || st == 4;   // the four semi-finalists are known
+        boolean semisDone = (live && st >= 2) || st == 4;    // both semis decided, so b[10] exists
+        boolean yourSemi = (live && st >= 1) || (st == 4 && out >= 1);
+        boolean yourFinal = (live && st >= 2) || (st == 4 && out == 2);
+        String phQ1 = "الفائز من ربع النهائي 1", phQ2 = "الفائز من ربع النهائي 2", phQ3 = "الفائز من ربع النهائي 3", phQ4 = "الفائز من ربع النهائي 4";
+        String phS1 = "الفائز من نصف النهائي 1", phS2 = "الفائز من نصف النهائي 2";
         float s1 = (qc[0] + qc[1]) / 2f, s2 = (qc[2] + qc[3]) / 2f;
-        boolean semiPending = st < 1;
+        boolean semiPending = !semisReady;
         cupLink(cx0 + bw, qc[0], cx1, s1, semiPending); cupLink(cx0 + bw, qc[1], cx1, s1, semiPending);
         cupLink(cx0 + bw, qc[2], cx1, s2, semiPending); cupLink(cx0 + bw, qc[3], cx1, s2, semiPending);
-        cupPair(cx1, s1, bw, bh, -1, true, st >= 1 && st != 4, st == 1, st >= 1 ? semiOpp : b[7], false, true, st == 1);
-        cupPair(cx1, s2, bw, bh, b[8], false, true, false, b[9], false, true, false);
+        cupPair(cx1, s1, bw, bh, yourSemi ? -1 : b[0], yourSemi, yourSemi ? (st != 4) : true, st == 1, yourSemi ? null : (st == 4 ? null : phQ1),
+                b[7], false, true, st == 1, semisReady ? null : phQ2);
+        cupPair(cx1, s2, bw, bh, b[8], false, true, false, semisReady ? null : phQ3,
+                b[9], false, true, false, semisReady ? null : phQ4);
         float yf = (s1 + s2) / 2f;
-        boolean finPending = st < 2;
+        boolean finPending = !semisDone;
         cupLink(cx1 + bw, s1, cx2, yf, finPending); cupLink(cx1 + bw, s2, cx2, yf, finPending);
-        cupPair(cx2, yf, bw, bh, -1, true, st >= 2 && st != 4, st == 2, st >= 2 ? finOpp : b[10], false, st >= 2, st == 2);
+        cupPair(cx2, yf, bw, bh, -1, true, yourFinal && st != 4, st == 2, yourFinal ? null : phS1,
+                b[10], false, true, st == 2, semisDone ? null : phS2);
         if (semiPending) cupPending(cx1, bw, S() * 0.235f, qc[3] + bh);
-        if (finPending) cupPending(cx2, bw, S() * 0.235f, yf + bh);
+        if (!yourFinal) cupPending(cx2, bw, S() * 0.235f, yf + bh);
         float fy = S() * 0.855f, fh = S() * 0.105f, M2 = S() * 0.045f;
         card(M2, fy, W - 2 * M2, fh);
         if (st <= 2) {
@@ -534,10 +553,10 @@ public class GameView extends View {
             line("مهمة " + (i + 1), M + fw - S2 * 0.045f, ry + rowH * 0.26f, fw * 0.4f, S2 * 0.024f, MUTED, Paint.Align.RIGHT);
             wrapCap(meta.missionText(i), M + fw - S2 * 0.045f, ry + rowH * 0.50f, fw - bw - S2 * 0.12f, S2 * 0.036f, TEXT, S2 * 0.046f, 2);
             float frac = Math.min(1f, meta.missionProgress(i) / (float) meta.mTarget[i]);
-            float px = bx + bw + S2 * 0.048f, pw = fw * 0.28f, py = ry + rowH * 0.76f, ph = S2 * 0.018f;
-            rf.set(px, py, px + pw, py + ph); p.setColor(0x14000000); c.drawRoundRect(rf, ph * 0.5f, ph * 0.5f, p);
-            if (frac > 0) { rf.set(px, py, px + pw * frac, py + ph); p.setColor(done ? CRIMSON : PITCH_D); c.drawRoundRect(rf, ph * 0.5f, ph * 0.5f, p); }
-            num(meta.missionProgress(i) + " / " + meta.mTarget[i], px + pw + S2 * 0.026f, py + ph * 0.5f + S2 * 0.011f, S2 * 0.030f, done ? CRIMSON : MUTED, Paint.Align.LEFT);
+            float pw = S2 * 0.150f, px = bx + bw + S2 * 0.048f, ph = S2 * 0.040f, py = ry + rowH * 0.72f;
+            rf.set(px, py, px + pw, py + ph); p.setColor(0x18000000); c.drawRoundRect(rf, ph * 0.5f, ph * 0.5f, p);
+            if (frac > 0) { rf.set(px, py, px + Math.max(ph, pw * frac), py + ph); p.setColor(done ? CRIMSON : PITCH_D); c.drawRoundRect(rf, ph * 0.5f, ph * 0.5f, p); }
+            num(meta.missionProgress(i) + " / " + meta.mTarget[i], px + pw + S2 * 0.022f, py + ph * 0.5f + S2 * 0.012f, S2 * 0.032f, done ? CRIMSON : TEXT, Paint.Align.LEFT);
             button(cl ? "تم" : "خذ " + meta.mReward[i], bx, ry + rowH * 0.24f, bw, rowH * 0.52f, (done && !cl) ? ACCENT : CARD2, new Runnable() { public void run() { click(new Runnable() { public void run() { if (meta.claim(mi)) { say("+" + meta.mReward[mi] + " عملة"); sfx.play(Sfx.WIN); } } }); } });
         }
         line("تتجدد المهام كل يوم", W / 2, H - S2 * 0.045f, W * 0.6f, S2 * 0.028f, CHALK_D, Paint.Align.CENTER);

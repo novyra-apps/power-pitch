@@ -95,7 +95,7 @@ public class SmokeTest {
     @Test public void screenshots() throws Exception {
         new java.io.File("/tmp/shots").mkdirs(); setup(); frame(3); shot("welcome");
         v.meta.setOnboarded(); v.screen = GameView.S_MENU; frame(3); shot("menu");
-        v.screen = GameView.S_CUP; shot("cup0"); v.meta.cupStart(); shot("cup1"); v.meta.kv.put("cupSt", 1); v.meta.kv.commit(); shot("cup2");
+        v.screen = GameView.S_CUP; shot("cup0"); v.meta.cupStart(); shot("cup1"); v.meta.kv.put("cupSt", 1); v.meta.kv.commit(); shot("cup2"); v.meta.kv.put("cupSt", 2); v.meta.kv.commit(); shot("cup3"); v.meta.kv.put("cupSt", 4); v.meta.kv.put("cupOut", 0); v.meta.kv.commit(); shot("cup4"); v.meta.kv.put("cupOut", 1); v.meta.kv.commit(); shot("cup5"); v.meta.kv.put("cupSt", 2); v.meta.kv.put("cupOut", 0); v.meta.kv.commit();
         v.screen = GameView.S_LEAGUE; shot("league_intro"); v.meta.leagueStart(); frame(2); shot("league_table");
         v.screen = GameView.S_STATS; shot("stats");
         v.screen = GameView.S_SQUAD; v.tab = 3; shot("identity");

@@ -219,7 +219,9 @@ public class Meta {
     // ----- cup tournament (8 teams: quarter, semi, final) -----
     public static final String[] CUP_ROUNDS = {"ربع النهائي", "نصف النهائي", "النهائي"};
     public int cupStage() { return kv.get("cupSt", -1); } // -1 none, 0..2 round, 3 champion, 4 knocked out
-    public void cupStart() { kv.put("cupSt", 0); kv.put("cupSeed", (int) (System.nanoTime() & 0x7fffffff)); kv.commit(); }
+    /** The round the user went out in (0 quarter, 1 semi, 2 final), kept so the bracket never names a team that has not qualified. */
+    public int cupOut() { return kv.get("cupOut", 0); }
+    public void cupStart() { kv.put("cupSt", 0); kv.put("cupOut", 0); kv.put("cupSeed", (int) (System.nanoTime() & 0x7fffffff)); kv.commit(); }
     static int pick(int a, int b, Random r) { return r.nextFloat() < 0.7f ? Math.max(a, b) : Math.min(a, b); }
     /** t0..t6 = the seven rivals (ascending strength), 7..9 = quarter winners, 10 = AI finalist. */
     public int[] cupBracket() {
@@ -246,7 +248,7 @@ public class Meta {
             r.coins = new int[]{50, 90, 250}[st]; r.trophyDelta = new int[]{15, 25, 60}[st]; kv.put("wins", wins() + 1); kv.put("cupSt", st + 1);
             if (st == 2) { r.chestTier = 2; int n = 7; r.chestCards = new int[n]; r.chestChars = new int[n]; Random rr = new Random(System.nanoTime());
                 for (int i = 0; i < n; i++) { int c = rr.nextInt(CHARS.length); r.chestChars[i] = c; kv.put("cd" + c, cards(c) + 1); } kv.put("cups", kv.get("cups", 0) + 1); }
-        } else { r.coins = 10 + 2 * r.goalsFor; kv.put("cupSt", 4); }
+        } else { r.coins = 10 + 2 * r.goalsFor; kv.put("cupSt", 4); kv.put("cupOut", st); }
         kv.put("trophies", Math.max(0, trophies() + r.trophyDelta)); kv.put("coins", coins() + r.coins); kv.commit(); return r;
     }
 
