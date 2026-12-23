@@ -418,32 +418,36 @@ public class GameView extends View {
         for (int k = 0; k < 4; k++) {
             float yc = S() * 0.29f + k * S() * 0.165f; qc[k] = yc;
             boolean yourRound = st == 0 && k == 0;
-            cupPair(cx0, yc, bw, bh, qf[k][0], qf[k][0] == -2, qf[k][0] != -2 || st != 4, yourRound, null, qf[k][1], false, true, yourRound, null);
+            cupPair(cx0, yc, bw, bh, qf[k][0], qf[k][0] == -2, qf[k][0] != -2 || !(st == 4 && meta.cupOut() == 0), yourRound, null, qf[k][1], false, true, yourRound, null);
         }
         int semiOpp = Math.min(b[7], meta.ladderOpen() + 2), finOpp = Math.min(b[10], meta.ladderOpen() + 3);
         int out = meta.cupOut();
-        boolean live = st >= 0 && st <= 2;                       // still in the competition
-        boolean semisReady = (live && st >= 1) || st == 4;   // the four semi-finalists are known
-        boolean semisDone = (live && st >= 2) || st == 4;    // both semis decided, so b[10] exists
-        boolean yourSemi = (live && st >= 1) || (st == 4 && out >= 1);
-        boolean yourFinal = (live && st >= 2) || (st == 4 && out == 2);
+        // One rule for every slot: a name shows only once the tie that feeds it is finished.
+        boolean qfDone = st >= 1 || st == 4;                             // every quarter-final has a result
+        boolean semiDone = st == 2 || st == 3 || (st == 4 && out >= 1);  // every semi-final has a result
+        boolean wonQf = (st >= 1 && st <= 3) || (st == 4 && out >= 1);   // you came through the quarter-final
+        boolean wonSemi = st == 2 || st == 3;                            // you came through the semi-final
+        boolean inSemi = st >= 1 && st <= 3, inFinal = st == 2 || st == 3;
         String phQ1 = "الفائز من ربع النهائي 1", phQ2 = "الفائز من ربع النهائي 2", phQ3 = "الفائز من ربع النهائي 3", phQ4 = "الفائز من ربع النهائي 4";
         String phS1 = "الفائز من نصف النهائي 1", phS2 = "الفائز من نصف النهائي 2";
         float s1 = (qc[0] + qc[1]) / 2f, s2 = (qc[2] + qc[3]) / 2f;
-        boolean semiPending = !semisReady;
+        boolean semiPending = !qfDone, finPending = !semiDone;
         cupLink(cx0 + bw, qc[0], cx1, s1, semiPending); cupLink(cx0 + bw, qc[1], cx1, s1, semiPending);
         cupLink(cx0 + bw, qc[2], cx1, s2, semiPending); cupLink(cx0 + bw, qc[3], cx1, s2, semiPending);
-        cupPair(cx1, s1, bw, bh, yourSemi ? -1 : b[0], yourSemi, yourSemi ? (st != 4) : true, st == 1, yourSemi ? null : (st == 4 ? null : phQ1),
-                b[7], false, true, st == 1, semisReady ? null : phQ2);
-        cupPair(cx1, s2, bw, bh, b[8], false, true, false, semisReady ? null : phQ3,
-                b[9], false, true, false, semisReady ? null : phQ4);
+        // semi-final 1: the winner of your quarter-final (you, or the side that beat you) against the winner of QF2
+        cupPair(cx1, s1, bw, bh, wonQf ? -1 : b[0], wonQf, wonQf ? inSemi : true, st == 1,
+                qfDone ? null : phQ1,
+                b[7], false, true, st == 1, qfDone ? null : phQ2);
+        cupPair(cx1, s2, bw, bh, b[8], false, true, false, qfDone ? null : phQ3,
+                b[9], false, true, false, qfDone ? null : phQ4);
         float yf = (s1 + s2) / 2f;
-        boolean finPending = !semisDone;
         cupLink(cx1 + bw, s1, cx2, yf, finPending); cupLink(cx1 + bw, s2, cx2, yf, finPending);
-        cupPair(cx2, yf, bw, bh, -1, true, yourFinal && st != 4, st == 2, yourFinal ? null : phS1,
-                b[10], false, true, st == 2, semisDone ? null : phS2);
+        // final: the winner of semi-final 1 (you, or the side that beat you there) against the winner of semi-final 2
+        cupPair(cx2, yf, bw, bh, wonSemi ? -1 : b[7], wonSemi, wonSemi ? inFinal : true, st == 2,
+                semiDone ? null : phS1,
+                b[10], false, true, st == 2, semiDone ? null : phS2);
         if (semiPending) cupPending(cx1, bw, S() * 0.235f, qc[3] + bh);
-        if (!yourFinal) cupPending(cx2, bw, S() * 0.235f, yf + bh);
+        if (finPending) cupPending(cx2, bw, S() * 0.235f, yf + bh);
         float fy = S() * 0.855f, fh = S() * 0.105f, M2 = S() * 0.045f;
         card(M2, fy, W - 2 * M2, fh);
         if (st <= 2) {
