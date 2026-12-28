@@ -16,7 +16,56 @@ public class MainActivity extends Activity {
         PrefsKV(SharedPreferences s) { sp = s; ed = s.edit(); }
         public int get(String k, int d) { return sp.getInt(k, d); }
         public void put(String k, int v) { ed.putInt(k, v); }
+        public String getStr(String k, String d) { return sp.getString(k, d); }
+        public void putStr(String k, String v) { ed.putString(k, v); }
         public void commit() { ed.apply(); }
+    }
+
+    public void promptTeamName() {
+        runOnUiThread(new Runnable() {
+            public void run() {
+                final android.widget.EditText input = new android.widget.EditText(MainActivity.this);
+                input.setText(meta.teamName());
+                input.setHint("اكتب اسم الفريق هنا");
+                new android.app.AlertDialog.Builder(MainActivity.this)
+                        .setTitle("تعديل اسم الفريق")
+                        .setView(input)
+                        .setPositiveButton("حفظ", new android.content.DialogInterface.OnClickListener() {
+                            public void onClick(android.content.DialogInterface dialog, int which) {
+                                String name = input.getText().toString();
+                                if (!name.trim().isEmpty()) {
+                                    meta.setCustomTeamName(name);
+                                    if (view != null) view.invalidate();
+                                }
+                            }
+                        })
+                        .setNegativeButton("إلغاء", null)
+                        .show();
+            }
+        });
+    }
+
+    public void promptRoomCode(final GameView gv) {
+        runOnUiThread(new Runnable() {
+            public void run() {
+                final android.widget.EditText input = new android.widget.EditText(MainActivity.this);
+                input.setHint("أدخل كود الغرفة (مثال: 1115)");
+                input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+                new android.app.AlertDialog.Builder(MainActivity.this)
+                        .setTitle("إدخال كود الغرفة للاتصال")
+                        .setView(input)
+                        .setPositiveButton("اتصال", new android.content.DialogInterface.OnClickListener() {
+                            public void onClick(android.content.DialogInterface dialog, int which) {
+                                String code = input.getText().toString().trim();
+                                if (!code.isEmpty()) {
+                                    gv.connectWithRoomCode(code);
+                                }
+                            }
+                        })
+                        .setNegativeButton("إلغاء", null)
+                        .show();
+            }
+        });
     }
 
     @Override protected void onCreate(Bundle b) {

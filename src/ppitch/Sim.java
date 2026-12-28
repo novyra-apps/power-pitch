@@ -775,6 +775,36 @@ public class Sim {
         if (best != null) switchTo(best);
     }
 
+    // ----- Online Network Synchronization DTO -----
+    public String packState() {
+        StringBuilder sb = new StringBuilder();
+        sb.append((int) time).append(",").append(t[0].goals).append(",").append(t[1].goals).append(";");
+        sb.append(String.format(java.util.Locale.US, "%.2f,%.2f,%.2f,%.2f,%.2f;", ball.x, ball.y, ball.z, ball.vx, ball.vy));
+        for (int ti = 0; ti < 2; ti++) {
+            for (Player p : t[ti].p) {
+                sb.append(String.format(java.util.Locale.US, "%.2f,%.2f,%.2f,%.2f;", p.x, p.y, p.vx, p.vy));
+            }
+        }
+        return sb.toString();
+    }
+
+    public void unpackState(String payload) {
+        if (payload == null || payload.isEmpty()) return;
+        try {
+            String[] parts = payload.split(";");
+            if (parts.length >= 2) {
+                String[] ballData = parts[1].split(",");
+                if (ballData.length >= 5) {
+                    ball.x = Float.parseFloat(ballData[0]);
+                    ball.y = Float.parseFloat(ballData[1]);
+                    ball.z = Float.parseFloat(ballData[2]);
+                    ball.vx = Float.parseFloat(ballData[3]);
+                    ball.vy = Float.parseFloat(ballData[4]);
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
     /** Save commentary. team is the SAVE's team - the side whose keeper made the stop - so the line
      *  always names the keeper who actually got the ball and says whose keeper he is. */
     public static String saveCommentary(int team, String keeperName) {

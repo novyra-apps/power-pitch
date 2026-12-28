@@ -6,12 +6,21 @@ import java.util.Random;
 
 /** Progression, save data, missions, chests, ladder. Pure Java. */
 public class Meta {
-    public interface KV { int get(String k, int d); void put(String k, int v); void commit(); }
+    public interface KV {
+        int get(String k, int d);
+        void put(String k, int v);
+        default String getStr(String k, String d) { return d; }
+        default void putStr(String k, String v) {}
+        void commit();
+    }
 
     public static class MemKV implements KV {
         public java.util.HashMap<String, Integer> m = new java.util.HashMap<String, Integer>();
+        public java.util.HashMap<String, String> sm = new java.util.HashMap<String, String>();
         public int get(String k, int d) { Integer v = m.get(k); return v == null ? d : v; }
         public void put(String k, int v) { m.put(k, v); }
+        public String getStr(String k, String d) { String v = sm.get(k); return v == null ? d : v; }
+        public void putStr(String k, String v) { sm.put(k, v); }
         public void commit() {}
     }
 
@@ -315,8 +324,13 @@ public class Meta {
     public int crest() { return kv.get("crest", 0); }
     public void setCrest(int c) { kv.put("crest", ((c % 6) + 6) % 6); kv.commit(); }
     public int teamNameIdx() { return kv.get("tname", 0); }
-    public void setTeamName(int i) { kv.put("tname", ((i % TEAM_NAMES.length) + TEAM_NAMES.length) % TEAM_NAMES.length); kv.commit(); }
-    public String teamName() { return TEAM_NAMES[teamNameIdx()]; }
+    public void setTeamName(int i) { kv.putStr("customTName", ""); kv.put("tname", ((i % TEAM_NAMES.length) + TEAM_NAMES.length) % TEAM_NAMES.length); kv.commit(); }
+    public void setCustomTeamName(String name) { if (name != null) { kv.putStr("customTName", name.trim()); kv.commit(); } }
+    public String customTeamName() { return kv.getStr("customTName", ""); }
+    public String teamName() {
+        String c = customTeamName();
+        return (c != null && !c.trim().isEmpty()) ? c.trim() : TEAM_NAMES[teamNameIdx()];
+    }
 
     // ----- cup tournament (8 teams: quarter, semi, final) -----
     public static final String[] CUP_ROUNDS = {"ربع النهائي", "نصف النهائي", "النهائي"};
