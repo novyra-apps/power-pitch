@@ -60,7 +60,7 @@ public class SmokeTest {
         v.startChallenge(0); assertEquals(GameView.S_PRE, v.screen); frame(3);
         tapBtnAt(0.5f, 0.905f); assertEquals(GameView.S_TUT, v.screen); assertEquals(1, v.mode); frame(3);
         tapBtnAt(0.5f, 0.905f); assertEquals(GameView.S_MATCH, v.screen); assertTrue(v.meta.tutorialDone());
-        frame(20); v.paused = true; frame(2); tapBtnAt(0.5f, 0.57f); assertEquals(GameView.S_CHALS, v.screen); frame(2);
+        frame(20); v.paused = true; frame(2); tapBtnAt(0.32f, 0.786f); assertEquals(GameView.S_CHALS, v.screen); frame(2);
         v.screen = GameView.S_SQUAD; frame(3);
         for (int t = 0; t < 3; t++) { v.tab = t; frame(3); for (int i = 0; i < v.liveBtns.size(); i++) { GameView.Btn b = v.liveBtns.get(i); v.hitButtons(b.r.centerX(), b.r.centerY()); frame(1); } }
         v.screen = GameView.S_MISSIONS; frame(3);
@@ -84,7 +84,7 @@ public class SmokeTest {
             if (guard % 60 == 30) tapBtnAt(0.81f, 0.85f); // pass with ball, switch without
             if (guard % 55 == 20) dribbleTap(); // dribble
             if (guard % 90 == 45) tap((0.045f + 0.055f * r.nextInt(4)) * 2400, 0.48f * 1080); // power row
-            if (guard == 300) { tapBtnAt(0.954f, 0.096f); assertTrue(v.paused); frame(2); tapBtnAt(0.5f, 0.41f); assertFalse(v.paused); }
+            if (guard == 300) { tapBtnAt(0.954f, 0.096f); assertTrue(v.paused); frame(2); tapBtnAt(0.683f, 0.786f); assertFalse(v.paused); }
         }
         if (v.screen == GameView.S_AD) { frame(160); tapBtnAt(0.5f, 0.83f); }
         assertEquals("match should end on result screen", GameView.S_RESULT, v.screen); assertNotNull(v.result);
@@ -95,7 +95,7 @@ public class SmokeTest {
         v.hitButtons(v.liveBtns.get(0).r.centerX(), v.liveBtns.get(0).r.centerY()); frame(2);
         if (v.screen == GameView.S_PRE) { tapBtnAt(0.5f, 0.905f); frame(2); } // "next stage" goes through the pre-match screen
         assertEquals(GameView.S_MATCH, v.screen); frame(30);
-        v.paused = true; frame(2); tapBtnAt(0.5f, 0.57f); assertEquals(GameView.S_LADDER, v.screen); frame(2);
+        v.paused = true; frame(2); tapBtnAt(0.32f, 0.786f); assertEquals(GameView.S_LADDER, v.screen); frame(2);
         // challenge forced win completes the challenge and pays out
         int coins1 = v.meta.coins(); v.startChallenge(0); frame(2); tapBtnAt(0.5f, 0.905f); frame(5);
         v.sim.t[0].goals = 5; v.sim.winner = 0; v.sim.over = true; frame(3);
