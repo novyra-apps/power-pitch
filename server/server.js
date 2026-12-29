@@ -153,6 +153,25 @@ const server = http.createServer((req, res) => {
     res.end(`power-pitch relay ok · rooms: ${rooms.size} · uptime: ${Math.round(process.uptime())}s\n`);
     return;
   }
+  if (req.url === '/league' || req.url.startsWith('/league?')) {
+    const q = (req.url.split('?')[1] || '');
+    const device = cleanDevice((q.match(/device=([A-Za-z0-9_-]+)/) || [])[1]);
+    store.league(device, Date.now()).then((w) => {
+      const shape = (p) => ({ rank: p.rank, name: p.name || '', points: p.points, wins: p.wins, played: p.played, tier: p.tier });
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({
+        weekStart: w.weekStart,
+        weekEnd: w.weekEnd,
+        endsInSeconds: Math.max(0, Math.round((w.weekEnd - Date.now()) / 1000)),
+        tiers: w.tiers.map((list) => list.map(shape)),
+        me: w.me ? { ...shape(w.me), inPromotion: !!w.me.inPromotion, inRelegation: !!w.me.inRelegation } : null,
+      }));
+    }).catch((e) => {
+      res.writeHead(500, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: 'store', m: e.message }));
+    });
+    return;
+  }
   if (req.url === '/leaderboard' || req.url.startsWith('/leaderboard?')) {
     const q = (req.url.split('?')[1] || '');
     const n = Number((q.match(/(^|&)(\d+)/) || [])[2]) || 50;
@@ -267,6 +286,22 @@ wss.on('connection', (ws) => {
 
   ws.on('error', () => { /* close follows */ });
 });
+
+/**
+ * The week closes itself: once an hour, and once at start-up in case the server slept through
+ * midnight. A week that is already closed is refused by the store, so a restart cannot promote
+ * anyone twice.
+ */
+async function closeFinishedWeek() {
+  try {
+    const moved = await store.closeWeek(Date.now());
+    if (moved) console.log(`[league] closed the week of ${new Date(moved.weekStart).toISOString().slice(0, 10)}: ${moved.moved.length} players moved`);
+  } catch (e) {
+    console.log('[league] could not close the week:', e.message);
+  }
+}
+closeFinishedWeek();
+setInterval(closeFinishedWeek, 60 * 60 * 1000);
 
 // keep-alive: drop sockets that stopped answering, and forget rooms that went quiet
 const janitor = setInterval(() => {
