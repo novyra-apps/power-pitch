@@ -12,7 +12,13 @@ import java.util.List;
 import java.util.Random;
 
 public class GameView extends View {
-    static final int S_MENU = 0, S_LADDER = 1, S_SQUAD = 2, S_MISSIONS = 3, S_SETTINGS = 4, S_MATCH = 5, S_RESULT = 6, S_CHALS = 7, S_TUT = 8, S_CUP = 9, S_LEAGUE = 10, S_STATS = 11, S_WELCOME = 12, S_PRE = 13, S_AD = 14, S_ONLINE = 18;
+    static final int S_MENU = 0, S_LADDER = 1, S_SQUAD = 2, S_MISSIONS = 3, S_SETTINGS = 4, S_MATCH = 5, S_RESULT = 6, S_CHALS = 7, S_TUT = 8, S_CUP = 9, S_LEAGUE = 10, S_STATS = 11, S_WELCOME = 12, S_PRE = 13, S_AD = 14, S_ONLINE = 18, S_BOARD = 19;
+
+    // the online table: null rows means the request is still out
+    java.util.List<Board.Row> boardRows;
+    Board.Row boardMe;
+    String boardProblem = "";
+    int boardPage;
 
     final Meta meta; final Sfx sfx; final Vibrator vib;
     int screen = S_MENU, tab = 0, selChar = 0; int oppIdx = 0;
@@ -222,7 +228,7 @@ public class GameView extends View {
             case S_MENU: drawMenu(); break; case S_LADDER: drawLadder(); break; case S_SQUAD: drawSquad(); break;
             case S_MISSIONS: drawMissions(); break; case S_SETTINGS: drawSettings(); break; case S_CHALS: drawChals(); break;
             case S_TUT: drawTutScreen(); break; case S_CUP: drawCup(); break;
-            case S_LEAGUE: drawLeague(); break; case S_STATS: drawStats(); break; case S_WELCOME: drawWelcome(); break; case S_ONLINE: if (net != null) net.tick(dt); if (screen == S_ONLINE) drawOnlineLobby(); break;
+            case S_LEAGUE: drawLeague(); break; case S_STATS: drawStats(); break; case S_BOARD: drawBoard(); break; case S_WELCOME: drawWelcome(); break; case S_ONLINE: if (net != null) net.tick(dt); if (screen == S_ONLINE) drawOnlineLobby(); break;
             case S_MATCH: updateMatch(dt); drawMatch(); break; case S_RESULT: drawResult(); break; case S_PRE: drawPre(); break; case S_AD: adTick(dt); drawAd(); break;
         }
         if (toastT > 0) { float sz = fit(toast, W * 0.6f, S() * 0.075f); tp.setTextSize(sz); float tw = tp.measureText(toast) + 40; panel(W / 2 - tw / 2, H * 0.80f, tw, sz * 1.9f, 0xF2F1EADA); text(toast, W / 2, H * 0.80f + sz * 1.35f, sz, TEXT, Paint.Align.CENTER); }
@@ -1135,11 +1141,85 @@ public class GameView extends View {
         r.goalsFor = mine; r.goalsAgainst = theirs;
         r.win = mine > theirs; r.draw = mine == theirs;
         Meta.fillStats(r, sim);
-        r.extra = (net != null && net.verified() ? "موثّقة بين الجهازين ✓ · " : "") + "ما بتنحسب على المسيرة";
+        r.extra = (net != null && net.verified() ? "موثّقة بين الجهازين ✓" : "") + " · ما بتنحسب على مسيرتك، بتنحسب على نقاطك";
         result = r; screen = S_RESULT;
         sfx.play(r.win ? Sfx.WIN : Sfx.LOSE);
         // no confetti here: on a friendly the card is short and the falling pieces read as debris
         // across the top of the screen
+    }
+
+    void openBoard() {
+        screen = S_BOARD;
+        boardRows = null; boardMe = null; boardProblem = ""; boardPage = 0;
+        Board.fetch(Board.urlFor(NetConfig.server(meta), meta.deviceId()), new Board.Cb() {
+            public void onBoard(java.util.List<Board.Row> rows, Board.Row me, String problem) {
+                boardRows = rows; boardMe = me; boardProblem = problem == null ? "" : problem;
+                postInvalidate();
+            }
+        });
+    }
+
+    void drawBoard() {
+        bg();
+        header("لوحة الصدارة", new Runnable() { public void run() { click(new Runnable() { public void run() { screen = S_ONLINE; } }); } });
+        float S2 = S(), M = S2 * 0.06f, w = W - 2 * M, y = S2 * 0.185f;
+
+        if (!boardProblem.isEmpty()) {
+            card(M, y, w, S2 * 0.30f, CARD);
+            line(boardProblem, W / 2, y + S2 * 0.115f, w * 0.88f, S2 * 0.030f, CANDY, Paint.Align.CENTER);
+            line("إذا كان الخادم نايم، أول محاولة بتصحّيه وبتاخد 20–40 ثانية", W / 2, y + S2 * 0.175f, w * 0.88f, S2 * 0.024f, MUTED, Paint.Align.CENTER);
+            button("جرّب مرة تانية", W / 2 - w * 0.30f, y + S2 * 0.215f, w * 0.60f, S2 * 0.075f, ACCENT, new Runnable() {
+                public void run() { click(new Runnable() { public void run() { openBoard(); } }); }
+            });
+            return;
+        }
+        if (boardRows == null) {
+            card(M, y, w, S2 * 0.22f, CARD);
+            line("عم نجيب النتائج...", W / 2, y + S2 * 0.100f, w * 0.8f, S2 * 0.034f, MUTED, Paint.Align.CENTER);
+            line("إذا الخادم نايم بياخد 20–40 ثانية ليصحى", W / 2, y + S2 * 0.160f, w * 0.8f, S2 * 0.024f, MUTED, Paint.Align.CENTER);
+            return;
+        }
+        if (boardRows.isEmpty()) {
+            card(M, y, w, S2 * 0.26f, CARD);
+            line("ما في نقاط بعد", W / 2, y + S2 * 0.110f, w * 0.86f, S2 * 0.036f, TEXT, Paint.Align.CENTER);
+            line("العب أول مباراة أونلاين وبتنحسب هون", W / 2, y + S2 * 0.180f, w * 0.86f, S2 * 0.028f, MUTED, Paint.Align.CENTER);
+            return;
+        }
+
+        final int per = 8;
+        int pages = Math.max(1, (boardRows.size() + per - 1) / per);
+        if (boardPage >= pages) boardPage = pages - 1;
+        int from = boardPage * per, to = Math.min(boardRows.size(), from + per);
+        float rh = S2 * 0.056f, chh = rh * (to - from) + S2 * 0.030f;
+        card(M, y, w, chh, CARD);
+        for (int i = from; i < to; i++) {
+            Board.Row r = boardRows.get(i);
+            float ry = y + S2 * 0.015f + (i - from) * rh;
+            if (r.rank <= 3) { p.setColor(0x22FFC107); c.drawRect(M + S2 * 0.012f, ry, M + w - S2 * 0.012f, ry + rh, p); }
+            num(String.valueOf(r.rank), M + w - S2 * 0.030f, ry + rh * 0.72f, rh * 0.52f, r.rank <= 3 ? GOLD : MUTED, Paint.Align.RIGHT);
+            head("\u200F" + (r.name.isEmpty() ? "لاعب" : r.name), W / 2 + S2 * 0.02f, ry + rh * 0.70f, w * 0.46f, rh * 0.44f, TEXT, Paint.Align.CENTER);
+            num(String.valueOf(r.points), M + S2 * 0.030f, ry + rh * 0.72f, rh * 0.52f, TEAL, Paint.Align.LEFT);
+        }
+
+        float by = y + chh + S2 * 0.020f;
+        card(M, by, w, S2 * 0.085f, 0xFFFFF1CE);
+        String mine = boardMe == null
+                ? "مركزك: ما لسا محسوب — العب مباراة أونلاين"
+                : "مركزك " + boardMe.rank + " · " + boardMe.points + " نقطة · " + boardMe.wins + " فوز";
+        line(mine, W / 2, by + S2 * 0.055f, w * 0.90f, S2 * 0.028f, INK, Paint.Align.CENTER);
+
+        if (pages > 1) {
+            float pw = w * 0.20f, ph = S2 * 0.070f, py = by + S2 * 0.100f;
+            if (boardPage < pages - 1) button("التالي", M + w - pw, py, pw, ph, CARD2, new Runnable() {
+                public void run() { click(new Runnable() { public void run() { if (boardPage < pages - 1) boardPage++; } }); }
+            });
+            if (boardPage > 0) button("السابق", M, py, pw, ph, CARD2, new Runnable() {
+                public void run() { click(new Runnable() { public void run() { if (boardPage > 0) boardPage--; } }); }
+            });
+            float pillW = pw * 0.85f, pillH = ph * 0.78f;
+            sticker(W / 2 - pillW / 2, py + (ph - pillH) / 2, pillW, pillH, PAPER, pillH * 0.5f);
+            line((boardPage + 1) + " / " + pages, W / 2, py + ph * 0.64f, pillW * 0.9f, S2 * 0.028f, INK, Paint.Align.CENTER);
+        }
     }
 
     /** Two buttons on an online result: back to the online screen, or out. */
@@ -1845,6 +1925,9 @@ public class GameView extends View {
         });
         button("رجوع", M + S2 * 0.090f, H - S2 * 0.132f, w * 0.22f, S2 * 0.085f, CARD2, new Runnable() {
             public void run() { click(new Runnable() { public void run() { leaveOnline(); } }); }
+        });
+        button("لوحة الصدارة", M + S2 * 0.320f, H - S2 * 0.132f, w * 0.30f, S2 * 0.085f, CARD2, new Runnable() {
+            public void run() { click(new Runnable() { public void run() { openBoard(); } }); }
         });
     }
 

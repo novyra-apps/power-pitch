@@ -71,6 +71,11 @@ function memoryStore() {
         .slice(0, n)
         .map((p) => ({ ...p }));
     },
+    async rankOf(id) {
+      const all = [...players.values()].sort((a, b) => b.points - a.points || b.wins - a.wins || a.device_id.localeCompare(b.device_id));
+      const i = all.findIndex((p) => p.device_id === id);
+      return i < 0 ? null : { rank: i + 1, ...all[i] };
+    },
   };
 }
 
@@ -135,6 +140,17 @@ function pgStore(connectionString) {
         [Math.max(1, Math.min(100, n))]
       );
       return r.rows;
+    },
+    async rankOf(id) {
+      const r = await pool.query(
+        `select rank, points, wins, losses, draws, played, name from (
+           select device_id, name, points, wins, losses, draws, played,
+                  row_number() over (order by points desc, wins desc, updated_at asc) as rank
+           from player
+         ) t where device_id = $1`,
+        [id]
+      );
+      return r.rows[0] || null;
     },
     async close() { await pool.end(); },
   };
