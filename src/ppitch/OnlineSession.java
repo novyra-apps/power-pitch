@@ -255,6 +255,9 @@ public final class OnlineSession {
         acc = 0; frameNo = 0;
         state = PLAYING;
         playStartedAt = now();
+        // the wait in the lobby is not a silence between players: the clock starts now, or the
+        // first tick would already read the lobby's quiet as a dropped opponent and void the match
+        lastHeardAt = now();
         send("START " + matchSeed + " " + matchLen + " " + matchArena + " " + (s.keeperCtl ? 1 : 0) + " " + s.keeperMode + " " + NetCodec.encodeTeam(myTeam));
         notifyState();
         if (ui != null) ui.onMatchStart(sim);
@@ -788,6 +791,7 @@ public final class OnlineSession {
             peerTick = -1;
             state = PLAYING;
             playStartedAt = now();
+            lastHeardAt = now();
             send("IN 0 0.00 0.00");
             notifyState();
             if (ui != null) ui.onMatchStart(sim);
