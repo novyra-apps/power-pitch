@@ -148,7 +148,8 @@ function closeTiers(players, matches, weekStart) {
   const moved = [];
   const done = new Set();
   for (let tier = 0; tier < TIERS; tier++) {
-    const list = week.tiers[tier];
+    // a player who did not play this week neither climbs nor falls
+    const list = week.tiers[tier].filter((r) => r.played > 0);
     if (tier < TIERS - 1) {
       for (const r of list.slice(0, PROMOTE)) {
         if (done.has(r.device_id)) continue;
@@ -242,7 +243,8 @@ function pgStore(connectionString) {
         const moved = [];
         const done = new Set();
         for (let tier = 0; tier < TIERS; tier++) {
-          const list = week.tiers[tier] || [];
+          // a player who did not play this week neither climbs nor falls
+          const list = (week.tiers[tier] || []).filter((r) => r.played > 0);
           if (tier < TIERS - 1) {
             for (const r of list.slice(0, PROMOTE)) {
               if (done.has(r.device_id)) continue;

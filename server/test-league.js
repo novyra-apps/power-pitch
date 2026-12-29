@@ -10,6 +10,8 @@ let pass = 0;
 function check(ok, what) { assert.ok(ok, what); pass++; }
 
 const MON = Date.UTC(2026, 11, 28, 12, 0, 0);   // a Monday noon
+const WEEK1 = weekStartOf(MON);                  // Monday 00:00 of that week
+const END1 = WEEK1 + WEEK_MS - 1000;             // one second before week 1 ends
 
 async function main() {
   {
@@ -48,7 +50,7 @@ async function main() {
     check(before.me.inPromotion, 'the leader is in the promotion zone');
     check(before.me.inRelegation === false, 'the beginner tier never relegates its leader');
 
-    const closed = await s.closeWeek(MON + WEEK_MS - 1);
+    const closed = await s.closeWeek(END1);
     check(closed && closed.moved.length === 10, 'ten players moved up (' + (closed && closed.moved.length) + ')');
     check(closed.moved.every((m) => m.from === 0 && m.to === 1), 'all of them beginner to pro');
     const after = await s.league(ids[0].id, MON + WEEK_MS + 1000);
@@ -56,7 +58,7 @@ async function main() {
     check(after.tiers[0].length === 20, 'the beginner tier keeps twenty');
     check(after.tiers[2].length === 0, 'nobody reached elite from the beginner tier');
 
-    const again = await s.closeWeek(MON + WEEK_MS - 1);
+    const again = await s.closeWeek(END1);
     check(again === null, 'the same week cannot be closed twice');
     const twice = await s.league(ids[0].id, MON + WEEK_MS + 1000);
     check(twice.tiers[1].length === 10, 'and nobody was promoted a second time');
@@ -69,12 +71,29 @@ async function main() {
     for (let i = 0; i < 25; i++) {
       for (let k = 0; k < (25 - i); k++) await s.recordMatch('E' + i + '_' + k, ids[i], ids[(i + 1) % 25], 2, 0, MON + 1000 + k);
     }
-    await s.closeWeek(MON + WEEK_MS - 1);
-    await s.closeWeek(MON + 2 * WEEK_MS - 1);
+    await s.closeWeek(END1);
+    await s.closeWeek(END1 + WEEK_MS);
     const w = await s.league(ids[0].id, MON + 2 * WEEK_MS + 1000);
     check(w.tiers[0].length + w.tiers[1].length + w.tiers[2].length === 25, 'every player is in exactly one tier');
-    const closed = await s.closeWeek(MON + 2 * WEEK_MS - 1);
+    const closed = await s.closeWeek(END1 + WEEK_MS);
     check(closed === null, 'a closed week stays closed');
+  }
+
+  // ---- a moment inside the running week closes the week that ended, not the one in play
+  {
+    const s = memoryStore();
+    const a = { id: 'device-aaaa-0001', name: 'أ' }, b = { id: 'device-bbbb-0002', name: 'ب' };
+    await s.recordMatch('W1', a, b, 2, 0, MON + 1000);
+    const now = MON + WEEK_MS + 1000;
+    const weekOne = weekStartOf(MON);
+    const closed = await s.closeWeek(now - WEEK_MS);
+    check(closed && closed.weekStart === weekOne, 'the week that ended is the one closed');
+    const next = await s.closeWeek(now);
+    check(next && next.weekStart === weekOne + WEEK_MS, 'the running week is closed only when it has ended');
+    const again = await s.closeWeek(now - WEEK_MS);
+    check(again === null, 'the week that ended is closed exactly once');
+    const w = await s.league(a.id, now);
+    check(w.tiers[1].length === 2, 'both players of the finished week moved up (' + w.tiers[1].length + ')');
   }
 
   {
