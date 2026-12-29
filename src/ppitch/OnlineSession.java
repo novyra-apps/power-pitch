@@ -708,7 +708,9 @@ public final class OnlineSession {
         switch (state) {
             case CONNECTING: return "جارٍ الاتصال بالخادم...";
             case WAITING: return host ? "غرفتك جاهزة، بانتظار صديقك يدخل بالكود" : "بانتظار بدء المباراة من المستضيف...";
-            case READY: return host ? "الخصم معك، اضغط بدء المباراة" : "متصل، بانتظار بدء المباراة...";
+            case READY: return host
+                    ? (peerReady ? "الخصم معك، اضغط بدء المباراة" : "الخصم معك، بانتظار تجهيز فريقه...")
+                    : "متصل، بانتظار بدء المباراة...";
             case PLAYING: return "مباراة جارية · النتيجة موثّقة";
             case OVER: return "انتهت المباراة";
             case DEAD: return problem.isEmpty() ? "انتهى الاتصال" : problem;

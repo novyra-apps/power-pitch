@@ -164,7 +164,7 @@ public class Meta {
     public int autoTarget() { return kv.get("fpsAuto", 120) >= 120 ? 120 : 60; }
     public void setAutoTarget(int r) { kv.put("fpsAuto", r >= 120 ? 120 : 60); kv.commit(); }
     public int frameTarget() { int m = frameMode(); return m == 0 ? 120 : m == 1 ? 60 : autoTarget(); }
-    public boolean fpsOn() { return kv.get("fps", 1) == 1; }
+    public boolean fpsOn() { return kv.get("fps", 0) == 1; }   // off by default: on from Settings only
     public void toggleFps() { toggle("fps", 1); }
     public void setSound(boolean on) { kv.put("music", on ? 1 : 0); kv.put("sfx", on ? 1 : 0); kv.commit(); }
     public void setVib(boolean on) { kv.put("vib", on ? 1 : 0); kv.commit(); }

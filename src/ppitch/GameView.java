@@ -1320,6 +1320,9 @@ public class GameView extends View {
     }
 
     void drawIntro(Sim s) {
+        // an online match has no kickoff card: the lobby already showed the two squads, and the
+        // pitch belongs to the player from the first frame
+        if (isOnlineMatch) return;
         float a = Math.min(1f, Math.min(introT * 2.6f, (1.1f - introT) * 4.5f));
         if (a <= 0.01f) return;
         p.setShader(null); p.setColor(((int) (90 * a) << 24)); c.drawRect(0, 0, W, H, p);
@@ -1777,7 +1780,10 @@ public class GameView extends View {
         final OnlineSession o = session();
         int st = o.state;
         boolean pick = st == OnlineSession.IDLE || st == OnlineSession.DEAD;
-        float h = pick ? S2 * 0.40f : S2 * 0.52f;
+        // the card is only as tall as what it holds: no empty band under a card with no button
+        boolean actionRow = (st == OnlineSession.WAITING && o.host) || st == OnlineSession.CONNECTING
+                || (st == OnlineSession.READY && o.host && o.peerReady) || st == OnlineSession.PLAYING;
+        float h = (pick || !actionRow) ? S2 * 0.40f : S2 * 0.52f;
         card(M, y, w, h, CARD);
 
         line("بين أي هاتفين في العالم · عبر خادم مجاني", W / 2, y + S2 * 0.070f, w * 0.90f, S2 * 0.034f, MUTED, Paint.Align.CENTER);
@@ -1826,10 +1832,6 @@ public class GameView extends View {
             button("بدء المباراة ⚽", W / 2 - w * 0.31f, ry, w * 0.62f, bh, ACCENT, new Runnable() {
                 public void run() { click(new Runnable() { public void run() { startOnlineMatch(); } }); }
             });
-        } else if (st == OnlineSession.READY && o.host) {
-            line("بانتظار تجهيز فريق الخصم...", W / 2, ry + bh * 0.62f, w * 0.7f, S2 * 0.030f, MUTED, Paint.Align.CENTER);
-        } else if (st == OnlineSession.READY) {
-            line("بانتظار المستضيف يبدأ...", W / 2, ry + bh * 0.62f, w * 0.7f, S2 * 0.030f, MUTED, Paint.Align.CENTER);
         } else if (st == OnlineSession.PLAYING) {
             button("رجوع للمباراة", W / 2 - w * 0.31f, ry, w * 0.62f, bh, ACCENT, go(S_MATCH));
         }

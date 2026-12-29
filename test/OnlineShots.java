@@ -85,6 +85,12 @@ public class OnlineShots {
         frame(3);
         shot("online_4_ready_host");
 
+        // the same card once the guest's squad is in: now there is a start button, and the line says so
+        net.peerReady = true;
+        frame(3);
+        shot("online_4b_ready_host_go");
+        net.peerReady = false;
+
         // the guest's view of the same moment
         net.host = false;
         frame(3);
