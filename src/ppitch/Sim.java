@@ -868,6 +868,28 @@ public class Sim {
     }
 
     /**
+     * A fingerprint of the match, for two phones to compare. Positions are rounded to a
+     * quarter of a pitch unit so a last-bit float difference does not raise a false alarm,
+     * while any real divergence (a different goal, a different player position) does.
+     */
+    public long hash() {
+        long h = 1125899906842597L;
+        h = h * 131 + t[0].goals;
+        h = h * 131 + t[1].goals;
+        h = h * 131 + Math.round(time * 10f);
+        h = h * 131 + Math.round(ball.x * 4f);
+        h = h * 131 + Math.round(ball.y * 4f);
+        h = h * 131 + Math.round(ball.z * 4f);
+        for (int ti = 0; ti < 2; ti++) {
+            for (Player p : t[ti].p) {
+                h = h * 131 + Math.round(p.x * 4f);
+                h = h * 131 + Math.round(p.y * 4f);
+            }
+        }
+        return h;
+    }
+
+    /**
      * The guest's display copy of a match: the same teams and names, but never simulated.
      * NetCodec.paint() is the only thing that moves these players.
      */

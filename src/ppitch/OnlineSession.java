@@ -1,43 +1,47 @@
 package ppitch;
 
 import java.util.ArrayList;
-import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 /**
- * One online match, end to end: the room, the handshake, the input the guest sends, the state
- * the host sends back, the clock, the disconnect handling and the reconnect.
+ * One online match, end to end.
  *
- * Everything in here runs on the UI thread except the transport callbacks, which only drop a
- * line into a queue. That is why nothing in the game needs a lock to read the match state.
+ * The important rule here is that neither phone decides the match on its own:
  *
- * The host owns the truth: it steps the simulation and ships a snapshot 20 times a second.
- * The guest never simulates; it sends its stick and its buttons and paints what it is told.
+ *  - the relay picks the seed, the length and the pitch, and both phones get the same numbers;
+ *  - each phone brings its own squad, so there is no "difficulty" anyone can dial down;
+ *  - both phones run the same simulation from the same seed and the same inputs, stepping the
+ *    same tick with the same values, and they compare a fingerprint of the state every two
+ *    seconds. If the two fingerprints ever disagree twice in a row, the match is void and it
+ *    cannot produce a result.
+ *
+ * The host still draws the pitch for the guest (it sends a snapshot 20 times a second, which is
+ * what keeps the guest's picture smooth). The guest's own simulation runs silently beside it as
+ * the referee.
  */
 public final class OnlineSession {
 
     public interface Ui {
-        /** Lobby or connection state changed: redraw. */
         void onStateChanged();
-
-        /** The match can start on this phone. sim is the host's real match, or the guest's copy. */
         void onMatchStart(Sim sim);
-
-        /** Something happened on the pitch: a goal, a shot, a save, a whistle. */
         void onEvent(Sim.Ev e);
-
-        /** Full time. */
         void onMatchEnd(int goals0, int goals1);
-
-        /** The session cannot continue: show this to the player. */
         void onProblem(String text);
     }
 
-    public static final int IDLE = 0, CONNECTING = 1, WAITING = 2, READY = 3, PLAYING = 4, OVER = 5, DEAD = 6;
+    public static final int IDLE = 0, CONNECTING = 1, WAITING = 2, READY = 3, PLAYING = 4, OVER = 5, DEAD = 6, VOID = 7;
 
+    /** How far ahead of the host's tick the guest's input is aimed. 8 ticks = 133 ms. */
+    static final int INPUT_DELAY = 8;
+    /** Fingerprints are compared this often, in ticks (60 ticks = one second). */
+    static final int HASH_EVERY = 120;
     private static final int RECONNECT_TRIES = 4;
     private static final long RECONNECT_GAP_MS = 2500;
-    private static final long PEER_SILENCE_MS = 5000;
+    private static final long PEER_SILENCE_MS = 6000;
+    private static final long FIRST_INPUT_MS = 4000;
+    private static final int MAX_SHADOW_LAG = 360;
 
     public int state = IDLE;
     public boolean host;
@@ -47,40 +51,65 @@ public final class OnlineSession {
     public String problem = "";
     public boolean peerPresent;
     public boolean reconnecting;
-    public int rttMs = -1;
+    public int tick;                 // host: ticks simulated. guest: ticks replayed by the referee
+    public int peerTick;             // guest: the last tick the host reported
 
     private NetLink link;
     private String url = "";
     private Ui ui;
+    private Meta meta;
     private final ConcurrentLinkedQueue<String> inbox = new ConcurrentLinkedQueue<String>();
 
-    // host side
-    private Sim sim;
+    // the settings the relay handed out
+    private boolean haveCfg;
+    private long cfgSeed;
+    private int cfgLen = 120, cfgArena;
+
+    private Sim sim;                 // host: the match. guest: the picture, painted from snapshots
+    private Sim shadow;              // guest only: the referee
+    private NetCodec.TeamSetup myTeam, peerTeam;
+    public boolean peerReady;
+    private int matchSeed;
+    private int matchLen, matchArena;
+
+    private final TreeMap<Integer, float[]> peerIn = new TreeMap<Integer, float[]>();  // host: guest stick
+    private final TreeMap<Integer, int[]> peerAct = new TreeMap<Integer, int[]>();     // host: guest buttons
+    private final TreeMap<Integer, float[]> myIn = new TreeMap<Integer, float[]>();    // guest: own stick
+    private final TreeMap<Integer, int[]> myAct = new TreeMap<Integer, int[]>();       // guest: own buttons
+    private final TreeMap<Integer, float[]> hostIn = new TreeMap<Integer, float[]>();  // guest: host stick
+    private final TreeMap<Integer, int[]> hostAct = new TreeMap<Integer, int[]>();     // guest: host buttons
+    private final TreeMap<Integer, Long> myHash = new TreeMap<Integer, Long>();
+    private final TreeMap<Integer, Long> peerHash = new TreeMap<Integer, Long>();
+
+    private int mismatchRun;
     private float acc;
     private int frameNo;
-    private volatile float inMx, inMy;
-
-    // guest side
-    private NetCodec.Snap snapA, snapB;
-    private long snapAAt, snapBAt;
     private float inputAcc;
     private float outMx, outMy;
-    private int sentAct;               // last button, repeated until the host confirms with a frame
+    private int lastSentTarget = -1;
+    private int sinceSend;
+    private int lastHiTick = -1;
+    private float lastHiX, lastHiY;
     private long lastFrameAt;
-
     private long lastHeardAt;
-    private int reconnectLeft;
+    private long playStartedAt;
+    private NetCodec.Snap snapA, snapB;
+    private long snapAAt, snapBAt;
+
+    private long reconnectLeft;
     private long nextReconnectAt;
 
+    public void bind(Ui u, Meta m) { this.ui = u; this.meta = m; }
     public void bind(Ui u) { this.ui = u; }
 
+    public int peerInCount() { return peerIn.size(); }
     public Sim sim() { return sim; }
-
+    public Sim shadow() { return shadow; }
     public boolean isGuest() { return !host; }
+    public boolean verified() { return mismatchRun == 0 && state != VOID; }
 
     // ---------------- starting ----------------
 
-    /** Opens a room. The code arrives on #ROOM and lands in {@link #roomCode}. */
     public void host(String serverUrl, String name) {
         reset();
         host = true;
@@ -92,7 +121,6 @@ public final class OnlineSession {
         notifyState();
     }
 
-    /** Joins an existing room by its six-character code. */
     public void join(String serverUrl, String code, String name) {
         reset();
         host = false;
@@ -112,9 +140,18 @@ public final class OnlineSession {
         problem = "";
         peerPresent = false;
         reconnecting = false;
+        haveCfg = false;
+        peerReady = false;
+        myTeam = peerTeam = null;
         sim = null;
+        shadow = null;
+        tick = 0; peerTick = -1;
+        peerIn.clear(); peerAct.clear(); myIn.clear(); myAct.clear();
+        hostIn.clear(); hostAct.clear(); myHash.clear(); peerHash.clear();
+        mismatchRun = 0;
+        acc = 0; frameNo = 0; inputAcc = 0; lastSentTarget = -1; sinceSend = 0;
+        lastHiTick = -1; lastFrameAt = 0;
         snapA = snapB = null;
-        acc = 0; frameNo = 0; inputAcc = 0; sentAct = 0; rttMs = -1;
         inbox.clear();
         if (link != null) { link.close(); link = null; }
     }
@@ -127,70 +164,81 @@ public final class OnlineSession {
         }
         state = IDLE;
         sim = null;
+        shadow = null;
         notifyState();
     }
 
     private void openLink() {
         lastHeardAt = now();
         link.open(new NetLink.Listener() {
-            public void onOpen() {
-                // our own hello goes out on the wire; only the peer's hello ever reaches the inbox
-                send(NetCodec.hello(host, myName));
-            }
-
-            public void onMessage(String line) {
-                if (line != null) inbox.add(line);
-            }
-
-            public void onClose(String reason) {
-                inbox.add("#CLOSED " + (reason == null ? "انقطع الاتصال" : reason));
-            }
+            public void onOpen() { send(NetCodec.hello(host, myName)); }
+            public void onMessage(String line) { if (line != null) inbox.add(line); }
+            public void onClose(String reason) { inbox.add("#CLOSED " + (reason == null ? "انقطع الاتصال" : reason)); }
         });
     }
 
-    // ---------------- host: start the match ----------------
+    // ---------------- the match ----------------
 
-    /** Host only. Hands the session the match it will simulate and tells the guest to get ready. */
-    public void hostStart(Sim s, long seed) {
-        if (!host) return;
+    /** Host only: build the match from the relay's settings plus the guest's squad. */
+    public void hostStart() {
+        if (!host || meta == null) return;
+        if (!haveCfg) { problem = "لم تصل إعدادات المباراة من الخادم"; notifyProblem(problem); return; }
+        if (peerTeam == null || !peerReady) { problem = "الخصم لسا ما جهّز فريقه"; notifyProblem(problem); return; }
+
+        matchSeed = (int) (cfgSeed & 0x7FFFFFFFL);
+        matchLen = cfgLen;
+        matchArena = cfgArena;
+
+        Sim s = new Sim(matchSeed, Sim.Arena.of(matchArena));
+        meta.buildMyTeam(s, 0);
+        NetCodec.applyTeam(s, 1, peerTeam);
+        s.matchLen = matchLen;
+        s.extraLen = matchLen >= 150 ? 45f : 30f;
+        s.userTarget = 0; s.mods = 0;
+        s.keeperCtl = meta.keeperCtl(); s.keeperMode = meta.keeperMode();
+        s.netCtrl = true;
+        s.kickoff(0);
+
         sim = s;
-        sim.netCtrl = true;
-        sim.netMoveX = sim.netMoveY = 0;
-        acc = 0;
-        frameNo = 0;
+        myTeam = NetCodec.fromSim(s, 0);
+        tick = 0;
+        acc = 0; frameNo = 0;
         state = PLAYING;
-        lastHeardAt = now();
-        send(NetCodec.start(sim, seed));
-        send(NetCodec.frame(sim));
+        playStartedAt = now();
+        send("START " + matchSeed + " " + matchLen + " " + matchArena + " " + (s.keeperCtl ? 1 : 0) + " " + s.keeperMode + " " + NetCodec.encodeTeam(myTeam));
         notifyState();
         if (ui != null) ui.onMatchStart(sim);
     }
 
-    // ---------------- guest: input ----------------
-
-    /** The guest's stick, -1..1 each. Sent 30 times a second while a match is running. */
+    /** Guest: the stick, -1..1 each. */
     public void setStick(float mx, float my) { outMx = mx; outMy = my; }
 
-    /** The guest presses a button. */
+    /** The guest's button. Stamped for the tick the host will apply it on. */
     public void act(int code, int arg) {
         if (host || state != PLAYING || link == null) return;
-        send("ACT " + code + " " + arg);
+        int target = Math.max(tick, peerTick + INPUT_DELAY);
+        myAct.put(target, new int[]{code, arg});
+        send("ACT " + target + " " + code + " " + arg);
     }
 
-    // ---------------- per-frame work ----------------
+    /** The host's own button: queued for the next tick, and replayed by the guest's referee. */
+    public void hostAct(int code, int arg) {
+        if (!host || state != PLAYING) return;
+        hostPending.add(new int[]{code, arg});
+    }
 
-    /** Call once per frame from the game's update. dt in seconds. */
+    private final ArrayList<int[]> hostPending = new ArrayList<int[]>();
+
+    // ---------------- per-frame ----------------
+
     public void tick(float dt) {
         drain();
         long now = now();
 
         if (state == PLAYING && !reconnecting) {
-            if (now - lastHeardAt > PEER_SILENCE_MS) {
-                problem = "انقطع الاتصال بالخصم";
-                notifyProblem(problem);
-                state = DEAD;
-                notifyState();
-                return;
+            if (now - lastHeardAt > PEER_SILENCE_MS) { voidMatch("انقطع الاتصال بالخصم"); return; }
+            if (tick == 0 && playStartedAt > 0 && now - playStartedAt > FIRST_INPUT_MS && peerIn.isEmpty()) {
+                voidMatch("لم يصل إدخال الخصم"); return;
             }
         }
 
@@ -206,27 +254,144 @@ public final class OnlineSession {
 
     private void hostTick(float dt) {
         if (sim == null) return;
-        sim.netMoveX = inMx;
-        sim.netMoveY = inMy;
         acc += dt;
         int guard = 0;
         while (acc >= NetCodec.TICK && guard++ < 6) {
+            float[] in = inputAt(peerIn, tick);
+            if (in == null) return;                 // no guest input yet: wait, do not guess
+
             acc -= NetCodec.TICK;
-            // a button the host pressed since the last frame queued its event here, and step()
-            // clears the list on entry: forward those before stepping or the guest never hears them
+
+            // the host's own buttons were pressed between frames
+            for (int[] a : hostPending) {
+                applyAction(0, a[0], a[1]);
+                send("HA " + tick + " " + a[0] + " " + a[1]);
+            }
+            hostPending.clear();
+            // the guest's buttons for this exact tick
+            int[] ga = peerAct.remove(tick);
+            if (ga != null) applyAction(1, ga[0], ga[1]);
+
+            // step what the guest will receive, never a more precise number, or the two copies drift apart
+            sim.moveX = round2f(sim.moveX);
+            sim.moveY = round2f(sim.moveY);
+            float hx = sim.moveX, hy = sim.moveY;
+            if (tick == lastHiTick || Math.abs(hx - lastHiX) > 0.001f || Math.abs(hy - lastHiY) > 0.001f || tick % 6 == 0) {
+                send("HI " + tick + " " + round2(hx) + " " + round2(hy));
+                lastHiTick = tick; lastHiX = hx; lastHiY = hy;
+            }
+
+            sim.netMoveX = in[0];
+            sim.netMoveY = in[1];
             forwardEvents();
             sim.step(NetCodec.TICK);
+            tick++;
             frameNo++;
             forwardEvents();
-            if (frameNo % 3 == 0) send(NetCodec.frame(sim)); // 20 Hz
+
+            if (tick % HASH_EVERY == 0) recordHash(tick, sim.hash());
+            if (frameNo % 3 == 0) send(NetCodec.frame(sim, tick));
+
             if (sim.over) {
-                send("END " + sim.t[0].goals + " " + sim.t[1].goals);
+                send("END " + sim.t[0].goals + " " + sim.t[1].goals + " " + sim.hash());
                 state = OVER;
                 notifyState();
                 if (ui != null) ui.onMatchEnd(sim.t[0].goals, sim.t[1].goals);
                 return;
             }
         }
+    }
+
+    private void guestTick(float dt) {
+        if (sim == null || shadow == null) return;
+
+        // 1. the picture keeps moving from the host's snapshots
+        if (snapA != null && snapB != null) {
+            long span = Math.max(1, snapBAt - snapAAt);
+            float k = (now() - snapAAt) / (float) span;
+            NetCodec.paint(sim, snapA, snapB, k);
+        } else if (snapB != null) {
+            NetCodec.paint(sim, snapB, snapB, 1f);
+        }
+
+        // 2. tell the host where our stick will be, a little ahead of its clock
+        inputAcc += dt;
+        int target = peerTick < 0 ? 0 : peerTick + INPUT_DELAY;
+        if (inputAcc >= 1f / NetCodec.INPUT_HZ || target != lastSentTarget) {
+            if (target != lastSentTarget || sinceSend >= 6) {
+                inputAcc = 0;
+                sinceSend = 0;
+                float rx = round2f(outMx), ry = round2f(outMy);
+                myIn.put(target, new float[]{rx, ry});     // the referee replays exactly what the host gets
+                send("IN " + target + " " + round2(rx) + " " + round2(ry));
+                lastSentTarget = target;
+            }
+        }
+        sinceSend++;
+
+        // 3. the referee: replay the same ticks with the same inputs
+        int steps = 0;
+        while (steps++ < 12) {
+            if (tick > peerTick) break;          // never run ahead of the host: the future has no inputs yet
+            float[] hi = inputAt(hostIn, tick);
+            float[] mi = inputAt(myIn, tick);
+            if (hi == null || mi == null) break;
+            int[] ha = hostAct.remove(tick);
+            if (ha != null) applyActionTo(shadow, 0, ha[0], ha[1]);
+            int[] ma = myAct.remove(tick);
+            if (ma != null) applyActionTo(shadow, 1, ma[0], ma[1]);
+            shadow.moveX = hi[0];       // the host's own team
+            shadow.moveY = hi[1];
+            shadow.netMoveX = mi[0];    // our team
+            shadow.netMoveY = mi[1];
+            shadow.step(NetCodec.TICK);
+            tick++;
+            if (tick % HASH_EVERY == 0) recordHash(tick, shadow.hash());
+            if (shadow.over) {
+                state = OVER;
+                notifyState();
+                if (ui != null) ui.onMatchEnd(shadow.t[0].goals, shadow.t[1].goals);
+                return;
+            }
+        }
+
+        if (peerTick - tick > MAX_SHADOW_LAG) voidMatch("تعذّر التحقق من المباراة");
+    }
+
+    // ---------------- referee ----------------
+
+    /** Both phones keep the last few fingerprints, compare the same tick, and agree or not. */
+    private void recordHash(int t, long h) {
+        myHash.put(t, h);
+        if (myHash.size() > 40) myHash.remove(myHash.firstKey());
+        send("H " + t + " " + h);
+        Long theirs = peerHash.get(t);
+        if (theirs != null) compareAt(t, h, theirs.longValue());
+    }
+
+    private void onPeerHash(int t, long h) {
+        peerHash.put(t, h);
+        if (peerHash.size() > 40) peerHash.remove(peerHash.firstKey());
+        Long mine = myHash.get(t);
+        if (mine != null) compareAt(t, mine.longValue(), h);
+    }
+
+    private void compareAt(int t, long mine, long theirs) {
+        if (mine != theirs) {
+            mismatchRun++;
+            if (mismatchRun >= 2) voidMatch("اختلفت نتيجة الجهازين — المباراة لاغية");
+        } else {
+            mismatchRun = 0;
+        }
+    }
+
+    private void voidMatch(String why) {
+        if (state == VOID) return;
+        problem = why;
+        state = VOID;
+        send("VOID " + NetCodec.clean(why));
+        notifyProblem(why);
+        notifyState();
     }
 
     /** Sends whatever the simulation has queued, and empties the queue so nothing goes twice. */
@@ -239,19 +404,28 @@ public final class OnlineSession {
         sim.events.clear();
     }
 
-    private void guestTick(float dt) {
-        if (sim == null) return;
-        inputAcc += dt;
-        if (inputAcc >= 1f / NetCodec.INPUT_HZ) {
-            inputAcc = 0;
-            send("IN " + round2(outMx) + " " + round2(outMy));
-        }
-        if (snapA != null && snapB != null) {
-            long span = Math.max(1, snapBAt - snapAAt);
-            float k = (now() - snapAAt) / (float) span;
-            NetCodec.paint(sim, snapA, snapB, k);
-        } else if (snapB != null) {
-            NetCodec.paint(sim, snapB, snapB, 1f);
+    // ---------------- buttons ----------------
+
+    private void applyAction(int team, int code, int arg) { applyActionTo(sim, team, code, arg); }
+
+    private void applyActionTo(Sim s, int team, int code, int arg) {
+        if (s == null) return;
+        float charge = (arg & 0xFF) / 100f;
+        float aim = (((arg >> 8) & 0xFF) / 100f) - 1f;
+        switch (code) {
+            case NetCodec.ACT_SHOOT: if (team == 0) s.userShoot(charge, aim); else s.netShoot(charge, aim); break;
+            case NetCodec.ACT_LOB: if (team == 0) s.userLob(charge, aim); else s.netLob(charge, aim); break;
+            case NetCodec.ACT_PASS: {
+                float jx = (arg & 0xFF) / 100f - 1f, jy = ((arg >> 8) & 0xFF) / 100f - 1f;
+                if (team == 0) s.userPass(jx, jy); else s.netPass(jx, jy);
+                break;
+            }
+            case NetCodec.ACT_TACKLE: if (team == 0) s.userTackle(); else s.netTackle(); break;
+            case NetCodec.ACT_SWITCH: if (team == 0) s.userSwitch(); else s.netSwitch(); break;
+            case NetCodec.ACT_DRIBBLE: if (team == 0) s.userDribble(); else s.netDribble(); break;
+            case NetCodec.ACT_POWER: if (team == 0) s.usePower(0, arg); else s.netPower(arg); break;
+            case NetCodec.ACT_DIVE: if (team == 0) s.keeperDive(arg); else s.netDive(arg); break;
+            default: break;
         }
     }
 
@@ -261,19 +435,26 @@ public final class OnlineSession {
         String line;
         int guard = 0;
         while ((line = inbox.poll()) != null && guard++ < 400) {
-            try {
-                handle(line);
-            } catch (Exception ignored) {
-                // a malformed line from the other side must never take the game down
-            }
+            try { handle(line); } catch (Exception ignored) { }
         }
     }
 
     private void handle(String line) {
         if (line.startsWith("#ROOM ")) {
             roomCode = line.substring(6).trim();
-            if (state == CONNECTING) { state = WAITING; }
+            if (state == CONNECTING) state = WAITING;
             reconnecting = false;
+            notifyState();
+            return;
+        }
+        if (line.startsWith("#CFG ")) {
+            String[] f = line.substring(5).trim().split(" ");
+            if (f.length >= 3) {
+                cfgSeed = parseLong(f[0]);
+                cfgLen = parseInt(f[1]);
+                cfgArena = parseInt(f[2]);
+                haveCfg = true;
+            }
             notifyState();
             return;
         }
@@ -282,20 +463,14 @@ public final class OnlineSession {
             lastHeardAt = now();
             if ("left".equals(what)) {
                 peerPresent = false;
-                if (state == PLAYING) {
-                    problem = "الخصم خرج من المباراة";
-                    notifyProblem(problem);
-                    state = DEAD;
-                } else if (state == READY || state == WAITING) {
-                    state = WAITING;
-                }
+                if (state == PLAYING) voidMatch("الخصم خرج من المباراة");
+                else if (state == READY || state == WAITING) state = WAITING;
                 notifyState();
             } else {
                 peerPresent = true;
-                // someone just walked in (or came back): say hello again so both sides know
-                // each other's name even when the first hello went out before they arrived
                 send(NetCodec.hello(host, myName));
                 if (state == WAITING) state = READY;
+                ensureTeamSent();
                 notifyState();
             }
             return;
@@ -339,8 +514,22 @@ public final class OnlineSession {
                 peerName = NetCodec.dirty(f[3]);
                 peerPresent = true;
                 if (state == WAITING) state = READY;
+                ensureTeamSent();
                 notifyState();
             }
+            return;
+        }
+
+        if (line.startsWith("TEAM ")) {
+            if (!host) return;
+            peerTeam = NetCodec.decodeTeam(line.substring(5).trim());
+            notifyState();
+            return;
+        }
+        if (line.equals("RDY")) {
+            if (!host) return;
+            peerReady = true;
+            notifyState();
             return;
         }
 
@@ -353,20 +542,30 @@ public final class OnlineSession {
         if (line.startsWith("IN ")) {
             if (!host) return;
             String[] f = line.split(" ");
-            if (f.length >= 3) {
-                inMx = clampStick(parseF(f[1]));
-                inMy = clampStick(parseF(f[2]));
-            }
+            if (f.length >= 4) peerIn.put(parseInt(f[1]), new float[]{clampStick(parseF(f[2])), clampStick(parseF(f[3]))});
             return;
         }
-
         if (line.startsWith("ACT ")) {
-            if (!host || sim == null) return;
+            if (!host) return;
             String[] f = line.split(" ");
-            if (f.length < 3) return;
-            int code = parseInt(f[1]);
-            int arg = parseInt(f[2]);
-            applyGuestAction(code, arg);
+            if (f.length >= 4) peerAct.put(parseInt(f[1]), new int[]{parseInt(f[2]), parseInt(f[3])});
+            return;
+        }
+        if (line.startsWith("HI ")) {
+            if (host) return;
+            String[] f = line.split(" ");
+            if (f.length >= 4) hostIn.put(parseInt(f[1]), new float[]{parseF(f[2]), parseF(f[3])});
+            return;
+        }
+        if (line.startsWith("HA ")) {
+            if (host) return;
+            String[] f = line.split(" ");
+            if (f.length >= 4) hostAct.put(parseInt(f[1]), new int[]{parseInt(f[2]), parseInt(f[3])});
+            return;
+        }
+        if (line.startsWith("H ")) {
+            String[] f = line.split(" ");
+            if (f.length >= 3) onPeerHash(parseInt(f[1]), parseLong(f[2]));
             return;
         }
 
@@ -374,10 +573,9 @@ public final class OnlineSession {
             if (host) return;
             NetCodec.Snap k = NetCodec.parseFrame(line);
             if (k == null) return;
-            snapA = snapB;
-            snapAAt = snapBAt;
-            snapB = k;
-            snapBAt = now();
+            peerTick = k.tick;
+            snapA = snapB; snapAAt = snapBAt;
+            snapB = k; snapBAt = now();
             lastFrameAt = snapBAt;
             return;
         }
@@ -403,89 +601,105 @@ public final class OnlineSession {
             return;
         }
 
+        if (line.startsWith("VOID")) {
+            String why = line.length() > 5 ? NetCodec.dirty(line.substring(5).trim()) : "المباراة أُلغيت";
+            if (state != VOID) { state = VOID; problem = why; notifyProblem(why); notifyState(); }
+            return;
+        }
+
         if (line.startsWith("BYE")) {
             peerPresent = false;
-            if (state == PLAYING) {
-                problem = "الخصم أنهى المباراة";
-                notifyProblem(problem);
-                state = DEAD;
-                notifyState();
-            }
+            if (state == PLAYING) voidMatch("الخصم أنهى المباراة");
             return;
         }
     }
 
+    /** The guest hands the host its squad once, as soon as there is somebody to send it to. */
+    private void ensureTeamSent() {
+        if (host || myTeam != null || meta == null) return;
+        Sim tmp = new Sim(1L, Sim.Arena.of(0));
+        meta.buildMyTeam(tmp, 1);
+        myTeam = NetCodec.fromSim(tmp, 1);
+        send("TEAM " + NetCodec.encodeTeam(myTeam));
+        send("RDY");
+    }
+
     private void startGuestMatch(String line) {
         String[] f = line.split(" ");
-        if (f.length < 12) return;
+        if (f.length < 7) return;
         try {
-            long seed = Long.parseLong(f[1]);
-            int arena = parseInt(f[2]);
-            float len = parseInt(f[3]);
-            int n = parseInt(f[4]);
-            int kit0 = parseInt(f[5]);
-            int kit1 = parseInt(f[6]);
-            int boss0 = parseInt(f[7]);
-            int boss1 = parseInt(f[8]);
-            String[] pw = f[9].split(",");
-            int[] powers = new int[]{-1, -1, -1, -1};
-            for (int i = 0; i < 4 && i < pw.length; i++) powers[i] = parseInt(pw[i]);
-            String[] names0 = f.length > 10 ? f[10].split(",") : new String[0];
-            String[] names1 = f.length > 11 ? f[11].split(",") : new String[0];
-            String[] n0 = new String[names0.length];
-            String[] n1 = new String[names1.length];
-            for (int i = 0; i < names0.length; i++) n0[i] = NetCodec.dirty(names0[i]);
-            for (int i = 0; i < names1.length; i++) n1[i] = NetCodec.dirty(names1[i]);
-            sim = Sim.buildGhost(seed, arena, n, kit0, kit1, boss0, boss1, powers, n0, n1, len);
-            sim.netCtrl = true;
+            int seed = parseInt(f[1]);
+            int len = parseInt(f[2]);
+            int arena = parseInt(f[3]);
+            int kctl = parseInt(f[4]);
+            int kmode = parseInt(f[5]);
+            NetCodec.TeamSetup hostTeam = NetCodec.decodeTeam(f[6]);
+            if (hostTeam == null) { voidMatch("بيانات المباراة غير مفهومة"); return; }
+            if (haveCfg && (seed != (int) (cfgSeed & 0x7FFFFFFFL) || len != cfgLen || arena != cfgArena)) {
+                voidMatch("إعدادات المباراة لا تطابق ما أرسله الخادم");
+                return;
+            }
+            if (myTeam == null && meta != null) {
+                Sim tmp = new Sim(seed, Sim.Arena.of(arena));
+                meta.buildMyTeam(tmp, 1);
+                myTeam = NetCodec.fromSim(tmp, 1);
+            }
+            matchSeed = seed; matchLen = len; matchArena = arena;
+
+            // the referee: the same match, built the same way, never shown
+            Sim sh = new Sim(seed, Sim.Arena.of(arena));
+            NetCodec.applyTeam(sh, 0, hostTeam);
+            NetCodec.applyTeam(sh, 1, myTeam);
+            sh.matchLen = len;
+            sh.extraLen = len >= 150 ? 45f : 30f;
+            sh.userTarget = 0; sh.mods = 0;
+            sh.keeperCtl = kctl == 1; sh.keeperMode = kmode;
+            sh.netCtrl = true;
+            sh.kickoff(0);
+            shadow = sh;
+
+            // the picture: the same squads, but moved only by the host's snapshots
+            Sim pic = new Sim(seed, Sim.Arena.of(arena));
+            NetCodec.applyTeam(pic, 0, hostTeam);
+            NetCodec.applyTeam(pic, 1, myTeam);
+            pic.matchLen = len;
+            pic.extraLen = len >= 150 ? 45f : 30f;
+            pic.keeperCtl = kctl == 1; pic.keeperMode = kmode;
+            pic.kickoff(0);
+            sim = pic;
+
+            tick = 0;
+            peerTick = -1;
             state = PLAYING;
-            lastFrameAt = now();
-            lastHeardAt = now();
+            playStartedAt = now();
+            myIn.put(0, new float[]{0f, 0f});
+            send("IN 0 0.00 0.00");
             notifyState();
             if (ui != null) ui.onMatchStart(sim);
         } catch (Exception e) {
-            problem = "بيانات بداية المباراة غير مفهومة";
-            notifyProblem(problem);
-            state = DEAD;
-            notifyState();
-        }
-    }
-
-    private void applyGuestAction(int code, int arg) {
-        switch (code) {
-            case NetCodec.ACT_SHOOT: sim.netShoot((arg & 0xFF) / 100f, (((arg >> 8) & 0xFF) / 100f) - 1f); break;
-            case NetCodec.ACT_LOB: sim.netLob((arg & 0xFF) / 100f, (((arg >> 8) & 0xFF) / 100f) - 1f); break;
-            case NetCodec.ACT_PASS: sim.netPass((arg & 0xFF) / 100f - 1f, ((arg >> 8) & 0xFF) / 100f - 1f); break;
-            case NetCodec.ACT_TACKLE: sim.netTackle(); break;
-            case NetCodec.ACT_SWITCH: sim.netSwitch(); break;
-            case NetCodec.ACT_DRIBBLE: sim.netDribble(); break;
-            case NetCodec.ACT_POWER: sim.netPower(arg); break;
-            case NetCodec.ACT_DIVE: sim.netDive(arg); break;
-            default: break;
+            voidMatch("بيانات المباراة غير مفهومة");
         }
     }
 
     // ---------------- helpers ----------------
 
-    private void send(String line) {
-        NetLink l = link;
-        if (l == null) return;
-        l.send(line);
+    private static float[] inputAt(TreeMap<Integer, float[]> m, int t) {
+        Map.Entry<Integer, float[]> e = m.floorEntry(t);
+        return e == null ? null : e.getValue();
     }
 
+    private void send(String line) { NetLink l = link; if (l != null) l.send(line); }
     private void notifyState() { if (ui != null) ui.onStateChanged(); }
     private void notifyProblem(String t) { if (ui != null) ui.onProblem(t); }
 
-    /** What the lobby should say right now. */
     public String statusText() {
+        if (state == VOID) return problem.isEmpty() ? "المباراة أُلغيت" : problem;
         if (!problem.isEmpty() && (state == DEAD || reconnecting)) return problem;
         switch (state) {
             case CONNECTING: return "جارٍ الاتصال بالخادم...";
-            case WAITING:
-                return host ? "غرفتك جاهزة، بانتظار صديقك يدخل بالكود" : "بانتظار بدء المباراة من المستضيف...";
-            case READY:
-                return host ? "الخصم معك، اضغط بدء المباراة" : "متصل، بانتظار بدء المباراة...";
-            case PLAYING: return "مباراة جارية";
+            case WAITING: return host ? "غرفتك جاهزة، بانتظار صديقك يدخل بالكود" : "بانتظار بدء المباراة من المستضيف...";
+            case READY: return host ? "الخصم معك، اضغط بدء المباراة" : "متصل، بانتظار بدء المباراة...";
+            case PLAYING: return "مباراة جارية · النتيجة موثّقة";
             case OVER: return "انتهت المباراة";
             case DEAD: return problem.isEmpty() ? "انتهى الاتصال" : problem;
             default: return "اختر إنشاء غرفة أو الانضمام بكود";
@@ -494,20 +708,19 @@ public final class OnlineSession {
 
     private static long now() { return System.currentTimeMillis(); }
 
-    private static float parseF(String s) {
-        try { return Float.parseFloat(s); } catch (Exception e) { return 0f; }
-    }
-
-    private static int parseInt(String s) {
-        try { return Integer.parseInt(s.trim()); } catch (Exception e) { return 0; }
-    }
-
+    private static float parseF(String s) { try { return Float.parseFloat(s); } catch (Exception e) { return 0f; } }
+    private static int parseInt(String s) { try { return Integer.parseInt(s.trim()); } catch (Exception e) { return 0; } }
+    private static long parseLong(String s) { try { return Long.parseLong(s.trim()); } catch (Exception e) { return 0L; } }
     private static float clampStick(float v) { return v < -1.5f ? -1.5f : v > 1.5f ? 1.5f : v; }
 
-    private static String round2(float v) {
+    static String round2(float v) {
         int i = Math.round(v * 100f);
-        return (i / 100) + "." + (Math.abs(i % 100) < 10 ? "0" : "") + Math.abs(i % 100);
+        int a = Math.abs(i);
+        return (i < 0 ? "-" : "") + (a / 100) + "." + (a % 100 < 10 ? "0" : "") + (a % 100);
     }
+
+    /** The number the wire will carry, so both phones step the exact same value. */
+    static float round2f(float v) { return Math.round(v * 100f) / 100f; }
 
     private static String translate(String m) {
         if (m == null) return "خطأ في الاتصال";
@@ -520,8 +733,5 @@ public final class OnlineSession {
         return m;
     }
 
-    /** For the lobby: what the guest should type, and how long the code is. */
     public static int codeLength() { return 6; }
-
-    public List<String> debugLines() { return new ArrayList<String>(); }
 }

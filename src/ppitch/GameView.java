@@ -973,66 +973,74 @@ public class GameView extends View {
         public void onMatchEnd(int g0, int g1) { /* the sim's own over flag drives finishOnline */ }
         public void onProblem(String text) {
             onlineNotice = text;
-            // a dropped match freezes on the pause card instead of covering the pitch with a banner
+            // every refusal is on the record, with the reason, so a void match can always be explained
+            android.util.Log.w("PowerPitch", "online: " + text + " (state " + (net == null ? -1 : net.state) + ")");
+            // a void match leaves the pitch at once: there is nothing left to play for
+            if (net != null && net.state == OnlineSession.VOID) { isOnlineMatch = false; ctrlTeam = 0; screen = S_ONLINE; return; }
+            // a dropped connection freezes on the pause card instead of covering the pitch with a banner
             if (screen == S_MATCH) paused = true;
         }
     };
 
     OnlineSession session() {
-        if (net == null) { net = new OnlineSession(); net.bind(netUi); }
+        if (net == null) { net = new OnlineSession(); net.bind(netUi, meta); }
         return net;
     }
 
-    /** Host pressed start: build the match, hand it to the session, and follow it locally. */
+    /** Host pressed start: the session builds the match from the relay's settings and runs it. */
     void startOnlineMatch() {
         OnlineSession o = session();
         if (o.state != OnlineSession.READY) { say("لازم يدخل الخصم بالكود أولاً"); return; }
-        long seed = System.nanoTime();
-        oppIdx = meta.ladderOpen();
-        Sim s = meta.buildMatch(oppIdx, seed);
-        s.matchLen = meta.matchLen();
-        s.extraLen = s.matchLen >= 150 ? 45f : 30f;
-        s.userTarget = 0; s.mods = 0;
         mode = 99;
         isOnlineMatch = true; ctrlTeam = 0;
         onlineHome = meta.teamName();
         onlineAway = o.peerName.isEmpty() ? "الخصم" : o.peerName;
-        onlineCrest0 = meta.crest(); onlineCrest1 = (oppIdx + 1) % 6;
-        o.hostStart(s, seed);
+        onlineCrest0 = meta.crest(); onlineCrest1 = 0;
+        o.hostStart();
     }
 
     // ---- actions: played here when this phone owns the simulation, sent when it does not ----
-    boolean guestSide() { return isOnlineMatch && ctrlTeam == 1; }
+    boolean onlineMatch() { return isOnlineMatch && net != null; }
+    boolean guestSide() { return onlineMatch() && ctrlTeam == 1; }
+    boolean hostSide() { return onlineMatch() && ctrlTeam == 0; }
+    /** Online both phones route their buttons through the session, so the referee can replay them. */
+    private void sendAct(int code, int arg) { if (guestSide()) net.act(code, arg); else net.hostAct(code, arg); }
+    private static int packAim(float charge, float aim) {
+        return Math.round(Sim.clamp(charge, 0f, 1f) * 100f) | (Math.round((Sim.clamp(aim, -1f, 1f) + 1f) * 100f) << 8);
+    }
+    private static int packDir(float jx, float jy) {
+        return Math.round((Sim.clamp(jx, -1f, 1f) + 1f) * 100f) | (Math.round((Sim.clamp(jy, -1f, 1f) + 1f) * 100f) << 8);
+    }
     boolean aShoot(float charge, float aim) {
-        if (guestSide()) { net.act(NetCodec.ACT_SHOOT, Math.round(charge * 100f) | (Math.round((aim + 1f) * 100f) << 8)); return true; }
+        if (onlineMatch()) { sendAct(NetCodec.ACT_SHOOT, packAim(charge, aim)); return true; }
         return sim != null && sim.userShoot(charge, aim);
     }
     boolean aLob(float charge, float aim) {
-        if (guestSide()) { net.act(NetCodec.ACT_LOB, Math.round(charge * 100f) | (Math.round((aim + 1f) * 100f) << 8)); return true; }
+        if (onlineMatch()) { sendAct(NetCodec.ACT_LOB, packAim(charge, aim)); return true; }
         return sim != null && sim.userLob(charge, aim);
     }
     boolean aPass(float jx, float jy) {
-        if (guestSide()) {
-            int a = Math.round((Sim.clamp(jx, -1f, 1f) + 1f) * 100f) | (Math.round((Sim.clamp(jy, -1f, 1f) + 1f) * 100f) << 8);
-            net.act(NetCodec.ACT_PASS, a); return true;
-        }
+        if (onlineMatch()) { sendAct(NetCodec.ACT_PASS, packDir(jx, jy)); return true; }
         return sim != null && sim.userPass(jx, jy);
     }
     boolean aTackle() {
-        if (guestSide()) { net.act(NetCodec.ACT_TACKLE, 0); return true; }
+        if (onlineMatch()) { sendAct(NetCodec.ACT_TACKLE, 0); return true; }
         return sim != null && sim.userTackle();
     }
     boolean aDive(int dir) {
-        if (guestSide()) { net.act(NetCodec.ACT_DIVE, dir); return true; }
+        if (onlineMatch()) { sendAct(NetCodec.ACT_DIVE, dir); return true; }
         return sim != null && sim.keeperDive(dir);
     }
-    void aSwitch() { if (guestSide()) net.act(NetCodec.ACT_SWITCH, 0); else if (sim != null) sim.userSwitch(); }
+    void aSwitch() {
+        if (onlineMatch()) { sendAct(NetCodec.ACT_SWITCH, 0); return; }
+        if (sim != null) sim.userSwitch();
+    }
     boolean aDribble() {
-        if (guestSide()) { net.act(NetCodec.ACT_DRIBBLE, 0); return true; }
+        if (onlineMatch()) { sendAct(NetCodec.ACT_DRIBBLE, 0); return true; }
         return sim != null && sim.userDribble();
     }
     boolean aPower(int slot) {
-        if (guestSide()) { net.act(NetCodec.ACT_POWER, slot); return true; }
+        if (onlineMatch()) { sendAct(NetCodec.ACT_POWER, slot); return true; }
         return sim != null && sim.usePower(0, slot);
     }
     /** Builds the match the pre-match screen is describing, with the settings as they stand now. */
@@ -1127,7 +1135,7 @@ public class GameView extends View {
         r.goalsFor = mine; r.goalsAgainst = theirs;
         r.win = mine > theirs; r.draw = mine == theirs;
         Meta.fillStats(r, sim);
-        r.extra = "مباراة أونلاين · ما بتنحسب على المسيرة";
+        r.extra = (net != null && net.verified() ? "موثّقة بين الجهازين ✓ · " : "") + "ما بتنحسب على المسيرة";
         result = r; screen = S_RESULT;
         sfx.play(r.win ? Sfx.WIN : Sfx.LOSE);
         // no confetti here: on a friendly the card is short and the falling pieces read as debris
@@ -1814,10 +1822,12 @@ public class GameView extends View {
             });
         } else if (st == OnlineSession.CONNECTING) {
             line("لحظة...", W / 2, ry + bh * 0.60f, w * 0.6f, S2 * 0.030f, MUTED, Paint.Align.CENTER);
-        } else if (st == OnlineSession.READY && o.host) {
+        } else if (st == OnlineSession.READY && o.host && o.peerReady) {
             button("بدء المباراة ⚽", W / 2 - w * 0.31f, ry, w * 0.62f, bh, ACCENT, new Runnable() {
                 public void run() { click(new Runnable() { public void run() { startOnlineMatch(); } }); }
             });
+        } else if (st == OnlineSession.READY && o.host) {
+            line("بانتظار تجهيز فريق الخصم...", W / 2, ry + bh * 0.62f, w * 0.7f, S2 * 0.030f, MUTED, Paint.Align.CENTER);
         } else if (st == OnlineSession.READY) {
             line("بانتظار المستضيف يبدأ...", W / 2, ry + bh * 0.62f, w * 0.7f, S2 * 0.030f, MUTED, Paint.Align.CENTER);
         } else if (st == OnlineSession.PLAYING) {
