@@ -159,6 +159,7 @@ public final class OnlineSession {
         acc = 0;
         frameNo = 0;
         state = PLAYING;
+        lastHeardAt = now();
         send(NetCodec.start(sim, seed));
         send(NetCodec.frame(sim));
         notifyState();
@@ -431,6 +432,7 @@ public final class OnlineSession {
             sim.netCtrl = true;
             state = PLAYING;
             lastFrameAt = now();
+            lastHeardAt = now();
             notifyState();
             if (ui != null) ui.onMatchStart(sim);
         } catch (Exception e) {

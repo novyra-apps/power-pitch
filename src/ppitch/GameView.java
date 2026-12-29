@@ -1759,7 +1759,9 @@ public class GameView extends View {
         int stc = (st == OnlineSession.DEAD) ? CANDY : (st == OnlineSession.READY || st == OnlineSession.PLAYING) ? TEAL : GOLD;
         line(o.statusText(), W / 2, y + S2 * 0.135f, w * 0.90f, S2 * 0.038f, stc, Paint.Align.CENTER);
 
-        if (!o.roomCode.isEmpty()) {
+        boolean codeMeansSomething = st == OnlineSession.WAITING || st == OnlineSession.READY
+                || st == OnlineSession.PLAYING || st == OnlineSession.CONNECTING;
+        if (codeMeansSomething && !o.roomCode.isEmpty()) {
             line("كود الغرفة — أعطه لصاحبك", W / 2, y + S2 * 0.205f, w * 0.7f, S2 * 0.028f, MUTED, Paint.Align.CENTER);
             float cw2 = S2 * 0.36f, ch2 = S2 * 0.100f;
             sticker(W / 2 - cw2 / 2, y + S2 * 0.222f, cw2, ch2, 0xFFFFF1CE, ch2 * 0.30f);
@@ -1779,12 +1781,11 @@ public class GameView extends View {
             });
         } else if (st == OnlineSession.WAITING && o.host) {
             line("خصمك يفتح اللعبة ويختار «الانضمام بكود» ثم يكتب الكود فوق", W / 2, by + bh * 0.55f, w * 0.84f, S2 * 0.028f, MUTED, Paint.Align.CENTER);
-        } else if (st == OnlineSession.CONNECTING) {
-            line("لحظة...", W / 2, by + bh * 0.55f, w * 0.6f, S2 * 0.030f, MUTED, Paint.Align.CENTER);
-        } else if (st == OnlineSession.DEAD) {
-            button("محاولة جديدة", W / 2 - bw / 2, by, bw, bh, GOLD, new Runnable() {
+            button("إلغاء الغرفة", W / 2 - bw / 2, by + bh * 1.35f, bw, bh * 0.9f, CARD2, new Runnable() {
                 public void run() { click(new Runnable() { public void run() { if (net != null) net.leave(); } }); }
             });
+        } else if (st == OnlineSession.CONNECTING) {
+            line("لحظة...", W / 2, by + bh * 0.55f, w * 0.6f, S2 * 0.030f, MUTED, Paint.Align.CENTER);
         }
 
         // start / back to match
@@ -1803,7 +1804,7 @@ public class GameView extends View {
             public void run() { click(new Runnable() { public void run() { leaveOnline(); } }); }
         });
         if (!o.peerName.isEmpty()) {
-            line("الخصم: " + o.peerName, W - M - S2 * 0.01f, H - S2 * 0.075f, w * 0.40f, S2 * 0.026f, MUTED, Paint.Align.RIGHT);
+            line("الخصم: " + o.peerName, W / 2, y + h - S2 * 0.045f, w * 0.80f, S2 * 0.028f, MUTED, Paint.Align.CENTER);
         }
     }
 
