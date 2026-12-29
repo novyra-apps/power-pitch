@@ -36,12 +36,57 @@ public class OnlineShots {
         act = Robolectric.buildActivity(MainActivity.class).create().start().resume().visible().get();
         v = act.view;
         assertNotNull(v);
-        v.measure(android.view.View.MeasureSpec.makeMeasureSpec(2400, android.view.View.MeasureSpec.EXACTLY),
-                android.view.View.MeasureSpec.makeMeasureSpec(1080, android.view.View.MeasureSpec.EXACTLY));
-        v.layout(0, 0, 2400, 1080);
-        bmp = Bitmap.createBitmap(2400, 1080, Bitmap.Config.ARGB_8888);
-        cv = new Canvas(bmp);
+        size(2400, 1080);
         v.meta.setOnboarded();
+    }
+
+    /** Lay the view out at one exact screen size, so the same screen can be checked at several. */
+    void size(int w, int h) {
+        v.measure(android.view.View.MeasureSpec.makeMeasureSpec(w, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(h, android.view.View.MeasureSpec.EXACTLY));
+        v.layout(0, 0, w, h);
+        bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        cv = new Canvas(bmp);
+    }
+
+    /** No two buttons may share a pixel, and none may hang off the screen. */
+    void noOverlap(String where) {
+        java.util.List<GameView.Btn> bs = v.liveBtns;
+        for (int i = 0; i < bs.size(); i++) {
+            android.graphics.RectF a = bs.get(i).r;
+            assertTrue(where + ": a button is off the screen " + a, a.left >= -0.5f && a.top >= -0.5f && a.right <= v.getWidth() + 0.5f && a.bottom <= v.getHeight() + 0.5f);
+            for (int j = i + 1; j < bs.size(); j++) {
+                android.graphics.RectF b = bs.get(j).r;
+                assertFalse(where + ": two buttons overlap " + a + " and " + b, android.graphics.RectF.intersects(a, b));
+            }
+        }
+    }
+
+    @Test public void noButtonOverlapsAtAnySize() throws Exception {
+        setup();
+        int[][] sizes = {{2400, 1080}, {1080, 1920}, {1600, 900}, {1280, 720}, {1440, 3200}};
+        int[] states = {OnlineSession.IDLE, OnlineSession.CONNECTING, OnlineSession.WAITING,
+                OnlineSession.READY, OnlineSession.PLAYING, OnlineSession.DEAD};
+        for (int[] sz : sizes) {
+            size(sz[0], sz[1]);
+            v.screen = GameView.S_ONLINE;
+            OnlineSession net = v.session();
+            for (int st : states) {
+                net.host = true;
+                net.state = st;
+                net.roomCode = st == OnlineSession.IDLE ? "" : "K7M2QX";
+                net.peerName = st == OnlineSession.WAITING ? "" : "سامي";
+                net.peerReady = st == OnlineSession.READY;
+                frame(2);
+                noOverlap(sz[0] + "x" + sz[1] + " state " + st);
+            }
+            java.util.List<Board.Row> rows = new java.util.ArrayList<Board.Row>();
+            for (int i = 1; i <= 12; i++) { Board.Row r = new Board.Row(); r.rank = i; r.points = 200 - i; r.name = "لاعب " + i; rows.add(r); }
+            v.boardRows = rows; v.boardPage = 0; v.boardMe = rows.get(0); v.boardProblem = "";
+            v.screen = GameView.S_BOARD;
+            frame(2);
+            noOverlap(sz[0] + "x" + sz[1] + " board");
+        }
     }
 
     void frame(int n) { for (int i = 0; i < n; i++) { v.lastNs -= 16_000_000L; v.onDraw(cv); } }
@@ -167,5 +212,20 @@ public class OnlineShots {
         v.boardRows = null; v.boardProblem = "ما وصلنا للخادم — جرّب مرة تانية بعد شوي";
         frame(2);
         shot("online_14_board_error");
+
+        // the lobby on a tall phone, where the bottom row has the least width to work with
+        v.boardProblem = "";
+        net.state = OnlineSession.READY;
+        net.host = true;
+        net.peerReady = true;
+        net.roomCode = "K7M2QX";
+        net.peerName = "سامي";
+        v.screen = GameView.S_ONLINE;
+        size(1080, 1920);
+        frame(3);
+        shot("online_15_lobby_tall");
+        size(1600, 900);
+        frame(3);
+        shot("online_16_lobby_wide");
     }
 }
