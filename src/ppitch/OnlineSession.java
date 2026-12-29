@@ -74,13 +74,13 @@ public final class OnlineSession {
 
     private final TreeMap<Integer, float[]> peerIn = new TreeMap<Integer, float[]>();  // host: guest stick
     private final TreeMap<Integer, int[]> peerAct = new TreeMap<Integer, int[]>();     // host: guest buttons
-    private final TreeMap<Integer, float[]> myIn = new TreeMap<Integer, float[]>();    // guest: own stick
-    private final TreeMap<Integer, int[]> myAct = new TreeMap<Integer, int[]>();       // guest: own buttons
-    private final TreeMap<Integer, float[]> hostIn = new TreeMap<Integer, float[]>();  // guest: host stick
-    private final TreeMap<Integer, int[]> hostAct = new TreeMap<Integer, int[]>();     // guest: host buttons
+    // guest: the numbers the host says it actually stepped, so the referee replays the real match
+    private final TreeMap<Integer, float[]> applied = new TreeMap<Integer, float[]>();
     private final TreeMap<Integer, Long> myHash = new TreeMap<Integer, Long>();
     private final TreeMap<Integer, Long> peerHash = new TreeMap<Integer, Long>();
 
+    private final StringBuilder ackBuf = new StringBuilder();
+    private int ackN;
     private int mismatchRun;
     private float acc;
     private int frameNo;
@@ -88,7 +88,6 @@ public final class OnlineSession {
     private float outMx, outMy;
     private int lastSentTarget = -1;
     private int sinceSend;
-    private int lastHiTick = -1;
     private float lastHiX, lastHiY;
     private long lastFrameAt;
     private long lastHeardAt;
@@ -146,11 +145,12 @@ public final class OnlineSession {
         sim = null;
         shadow = null;
         tick = 0; peerTick = -1;
-        peerIn.clear(); peerAct.clear(); myIn.clear(); myAct.clear();
-        hostIn.clear(); hostAct.clear(); myHash.clear(); peerHash.clear();
+        peerIn.clear(); peerAct.clear(); applied.clear();
+        myHash.clear(); peerHash.clear();
         mismatchRun = 0;
         acc = 0; frameNo = 0; inputAcc = 0; lastSentTarget = -1; sinceSend = 0;
-        lastHiTick = -1; lastFrameAt = 0;
+        ackBuf.setLength(0); ackN = 0;
+        lastFrameAt = 0;
         snapA = snapB = null;
         inbox.clear();
         if (link != null) { link.close(); link = null; }
@@ -217,7 +217,6 @@ public final class OnlineSession {
     public void act(int code, int arg) {
         if (host || state != PLAYING || link == null) return;
         int target = Math.max(tick, peerTick + INPUT_DELAY);
-        myAct.put(target, new int[]{code, arg});
         send("ACT " + target + " " + code + " " + arg);
     }
 
@@ -262,27 +261,30 @@ public final class OnlineSession {
 
             acc -= NetCodec.TICK;
 
-            // the host's own buttons were pressed between frames
-            for (int[] a : hostPending) {
+            // one button per team per tick, so the tick can be described in one line
+            int ha = -1, ma = -1;
+            if (!hostPending.isEmpty()) {
+                int[] a = hostPending.remove(0);
                 applyAction(0, a[0], a[1]);
-                send("HA " + tick + " " + a[0] + " " + a[1]);
+                ha = a[0] * 1000 + a[1];
             }
-            hostPending.clear();
             // the guest's buttons for this exact tick
             int[] ga = peerAct.remove(tick);
-            if (ga != null) applyAction(1, ga[0], ga[1]);
+            if (ga != null) { applyAction(1, ga[0], ga[1]); ma = ga[0] * 1000 + ga[1]; }
 
             // step what the guest will receive, never a more precise number, or the two copies drift apart
             sim.moveX = round2f(sim.moveX);
             sim.moveY = round2f(sim.moveY);
             float hx = sim.moveX, hy = sim.moveY;
-            if (tick == lastHiTick || Math.abs(hx - lastHiX) > 0.001f || Math.abs(hy - lastHiY) > 0.001f || tick % 6 == 0) {
-                send("HI " + tick + " " + round2(hx) + " " + round2(hy));
-                lastHiTick = tick; lastHiX = hx; lastHiY = hy;
-            }
 
             sim.netMoveX = in[0];
             sim.netMoveY = in[1];
+            // the referee replays this exact tick: these are the numbers that were stepped, not newer ones.
+            // they are collected and sent once per frame, so a match never floods the link
+            ackBuf.append(' ').append(tick).append(' ').append(round2(hx)).append(' ').append(round2(hy))
+                  .append(' ').append(round2(in[0])).append(' ').append(round2(in[1]))
+                  .append(' ').append(ha).append(' ').append(ma);
+            ackN++;
             forwardEvents();
             sim.step(NetCodec.TICK);
             tick++;
@@ -290,9 +292,11 @@ public final class OnlineSession {
             forwardEvents();
 
             if (tick % HASH_EVERY == 0) recordHash(tick, sim.hash());
-            if (frameNo % 3 == 0) send(NetCodec.frame(sim, tick));
+            if (frameNo % 3 == 0) { flushAck(); send(NetCodec.frame(sim, tick)); }
+            else if (ackN >= 6) flushAck();      // a slow frame must not starve the referee
 
             if (sim.over) {
+                flushAck();
                 send("END " + sim.t[0].goals + " " + sim.t[1].goals + " " + sim.hash());
                 state = OVER;
                 notifyState();
@@ -300,6 +304,13 @@ public final class OnlineSession {
                 return;
             }
         }
+    }
+
+    private void flushAck() {
+        if (ackN <= 0) return;
+        send("A " + ackN + ackBuf);
+        ackBuf.setLength(0);
+        ackN = 0;
     }
 
     private void guestTick(float dt) {
@@ -322,7 +333,6 @@ public final class OnlineSession {
                 inputAcc = 0;
                 sinceSend = 0;
                 float rx = round2f(outMx), ry = round2f(outMy);
-                myIn.put(target, new float[]{rx, ry});     // the referee replays exactly what the host gets
                 send("IN " + target + " " + round2(rx) + " " + round2(ry));
                 lastSentTarget = target;
             }
@@ -332,18 +342,15 @@ public final class OnlineSession {
         // 3. the referee: replay the same ticks with the same inputs
         int steps = 0;
         while (steps++ < 12) {
-            if (tick > peerTick) break;          // never run ahead of the host: the future has no inputs yet
-            float[] hi = inputAt(hostIn, tick);
-            float[] mi = inputAt(myIn, tick);
-            if (hi == null || mi == null) break;
-            int[] ha = hostAct.remove(tick);
-            if (ha != null) applyActionTo(shadow, 0, ha[0], ha[1]);
-            int[] ma = myAct.remove(tick);
-            if (ma != null) applyActionTo(shadow, 1, ma[0], ma[1]);
-            shadow.moveX = hi[0];       // the host's own team
-            shadow.moveY = hi[1];
-            shadow.netMoveX = mi[0];    // our team
-            shadow.netMoveY = mi[1];
+            // only ticks the host has described: we replay what it stepped, never a guess of our own
+            float[] ap = applied.remove(tick);
+            if (ap == null) break;
+            if (ap[4] >= 0) applyActionTo(shadow, 0, (int) ap[4] / 1000, (int) ap[4] % 1000);
+            if (ap[5] >= 0) applyActionTo(shadow, 1, (int) ap[5] / 1000, (int) ap[5] % 1000);
+            shadow.moveX = ap[0];       // the host's own team
+            shadow.moveY = ap[1];
+            shadow.netMoveX = ap[2];    // our team
+            shadow.netMoveY = ap[3];
             shadow.step(NetCodec.TICK);
             tick++;
             if (tick % HASH_EVERY == 0) recordHash(tick, shadow.hash());
@@ -551,16 +558,20 @@ public final class OnlineSession {
             if (f.length >= 4) peerAct.put(parseInt(f[1]), new int[]{parseInt(f[2]), parseInt(f[3])});
             return;
         }
-        if (line.startsWith("HI ")) {
+        if (line.startsWith("A ")) {
             if (host) return;
             String[] f = line.split(" ");
-            if (f.length >= 4) hostIn.put(parseInt(f[1]), new float[]{parseF(f[2]), parseF(f[3])});
-            return;
-        }
-        if (line.startsWith("HA ")) {
-            if (host) return;
-            String[] f = line.split(" ");
-            if (f.length >= 4) hostAct.put(parseInt(f[1]), new int[]{parseInt(f[2]), parseInt(f[3])});
+            if (f.length < 2) return;
+            int n = parseInt(f[1]);
+            for (int i = 0; i < n; i++) {
+                int b = 2 + i * 7;
+                if (b + 6 >= f.length) break;
+                int t = parseInt(f[b]);
+                applied.put(t, new float[]{parseF(f[b + 1]), parseF(f[b + 2]), parseF(f[b + 3]),
+                                           parseF(f[b + 4]), parseF(f[b + 5]), parseF(f[b + 6])});
+                if (t > peerTick) peerTick = t;
+            }
+            while (applied.size() > 600) applied.remove(applied.firstKey());
             return;
         }
         if (line.startsWith("H ")) {
@@ -672,7 +683,6 @@ public final class OnlineSession {
             peerTick = -1;
             state = PLAYING;
             playStartedAt = now();
-            myIn.put(0, new float[]{0f, 0f});
             send("IN 0 0.00 0.00");
             notifyState();
             if (ui != null) ui.onMatchStart(sim);

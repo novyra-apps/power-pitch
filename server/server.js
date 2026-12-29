@@ -26,7 +26,7 @@ const PORT = Number(process.env.PORT || 8080);
 const ROOM_TTL_MS = 5 * 60 * 1000;      // an idle room is forgotten after 5 minutes
 const RECONNECT_MS = 90 * 1000;         // a dropped seat can be taken back for 90 s
 const MAX_PAYLOAD = 16 * 1024;          // one relayed game message, bytes
-const MAX_MSGS_PER_SEC = 150;           // per socket, well above the 30 Hz input + 20 Hz state
+const MAX_MSGS_PER_SEC = 300;           // per socket: 60 Hz ticks + 20 Hz state + input, with room for a burst
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no O/0/I/1: read over the phone
 
 /** @type {Map<string, Room>} */
@@ -124,7 +124,7 @@ wss.on('connection', (ws) => {
     if (isBinary) { ws.close(1003, 'text frames only'); return; }
     const now = Date.now();
     if (now - ws.window > 1000) { ws.window = now; ws.msgs = 0; }
-    if (++ws.msgs > MAX_MSGS_PER_SEC) { ws.close(1008, 'too fast'); return; }
+    if (++ws.msgs > MAX_MSGS_PER_SEC) { console.log('[relay] closing a socket that sent too fast'); ws.close(1008, 'too fast'); return; }
     let m;
     try { m = JSON.parse(raw.toString('utf8')); } catch (e) { send(ws, { t: 'err', m: 'bad json' }); return; }
     if (!m || typeof m.t !== 'string') { send(ws, { t: 'err', m: 'bad message' }); return; }

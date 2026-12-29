@@ -163,14 +163,14 @@ public class OnlineTest {
             pump(p.host, p.guest, 1, 12);
         }
 
-        check(p.host.state == OnlineSession.PLAYING, "the match is still running on the host");
+        check(p.host.state == OnlineSession.PLAYING, "the match is still running on the host (state " + p.host.state + " hostWhy=" + p.host.problem + " guestWhy=" + p.guest.problem + ")");
         check(s.time > 3f, "the host clock is running (" + s.time + "s)");
         check(Math.abs(p.guest.sim().time - s.time) < 0.6f, "the guest's picture follows the host's clock");
         check(p.guest.sim().t[0].goals == s.t[0].goals && p.guest.sim().t[1].goals == s.t[1].goals, "scores agree");
         check(p.hRec.events > 0, "the host reported events to its own screen (" + p.hRec.events + ")");
         check(p.gRec.events > 0, "the guest received events over the wire (" + p.gRec.events + ")");
-        check(p.hRec.problems == 0 && p.gRec.problems == 0, "no problems on either side");
-        check(p.host.verified() && p.guest.verified(), "the two phones' fingerprints agreed");
+        check(p.hRec.problems == 0 && p.gRec.problems == 0, "no problems on either side (host=" + p.host.problem + " guest=" + p.guest.problem + ")");
+        check(p.host.verified() && p.guest.verified(), "the two phones' fingerprints agreed (host=" + p.host.problem + " guest=" + p.guest.problem + " shadow=" + p.guest.shadow().time + " vs " + s.time + ")");
         check(Math.abs(p.guest.shadow().time - s.time) < 1.5f, "the referee is within a second of the host (" + p.guest.shadow().time + " vs " + s.time + ")");
 
         Sim.Player now = s.netActive;
