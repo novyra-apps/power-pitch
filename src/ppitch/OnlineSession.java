@@ -40,8 +40,11 @@ public final class OnlineSession {
     static final int INPUT_DELAY = 8;
     /** Fingerprints are compared this often, in ticks (60 ticks = one second). */
     static final int HASH_EVERY = 120;
-    private static final int RECONNECT_TRIES = 4;
-    private static final long RECONNECT_GAP_MS = 2500;
+    // The relay keeps a dropped seat for 90 s. Retrying for about two minutes covers that whole
+    // window, so a host that loses its socket comes back to the same room and the same code
+    // instead of quietly opening a new one.
+    private static final int RECONNECT_TRIES = 24;
+    private static final long RECONNECT_GAP_MS = 5000;
     private static final long PEER_SILENCE_MS = 6000;
     private static final long FIRST_INPUT_MS = 4000;
     private static final int MAX_SHADOW_LAG = 360;
@@ -516,6 +519,11 @@ public final class OnlineSession {
     private void handle(String line) {
         if (line.startsWith("#ROOM ")) {
             String code = line.substring(6).trim();
+            // A host that comes back to a different room must be told: the code on the screen
+            // is the one the friend is typing.
+            if (host && !roomCode.isEmpty() && !roomCode.equalsIgnoreCase(code)) {
+                notifyProblem("انتهت الغرفة القديمة، وصار عندك كود جديد: " + code + ". أعطِه لصاحبك من جديد.");
+            }
             // A guest asked for one room. If the relay answers with a different code it did not
             // put this phone in that room, and pretending otherwise hides a join that failed.
             if (!host && !askedCode.isEmpty() && !askedCode.equalsIgnoreCase(code)) {
