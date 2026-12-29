@@ -222,7 +222,7 @@ public class GameView extends View {
             case S_MENU: drawMenu(); break; case S_LADDER: drawLadder(); break; case S_SQUAD: drawSquad(); break;
             case S_MISSIONS: drawMissions(); break; case S_SETTINGS: drawSettings(); break; case S_CHALS: drawChals(); break;
             case S_TUT: drawTutScreen(); break; case S_CUP: drawCup(); break;
-            case S_LEAGUE: drawLeague(); break; case S_STATS: drawStats(); break; case S_WELCOME: drawWelcome(); break; case S_ONLINE: drawOnlineLobby(); break;
+            case S_LEAGUE: drawLeague(); break; case S_STATS: drawStats(); break; case S_WELCOME: drawWelcome(); break; case S_ONLINE: if (net != null) net.tick(dt); if (screen == S_ONLINE) drawOnlineLobby(); break;
             case S_MATCH: updateMatch(dt); drawMatch(); break; case S_RESULT: drawResult(); break; case S_PRE: drawPre(); break; case S_AD: adTick(dt); drawAd(); break;
         }
         if (toastT > 0) { float sz = fit(toast, W * 0.6f, S() * 0.075f); tp.setTextSize(sz); float tw = tp.measureText(toast) + 40; panel(W / 2 - tw / 2, H * 0.80f, tw, sz * 1.9f, 0xF2F1EADA); text(toast, W / 2, H * 0.80f + sz * 1.35f, sz, TEXT, Paint.Align.CENTER); }
@@ -309,7 +309,7 @@ public class GameView extends View {
         float nbH = S2 * 0.108f, nbY = H - M - nbH, nw = (W - 2 * M) / 4f;
         int open = 0; for (int i = 0; i < 3; i++) if (meta.missionDone(i) && !meta.missionClaimed(i)) open++;
         navItem("المهام", W - M - nw, nbY, nw, nbH, 7, open, new Runnable() { public void run() { click(new Runnable() { public void run() { meta.ensureDay(Meta.today()); screen = S_MISSIONS; } }); } });
-        navItem("أونلاين 🌐", W - M - 2 * nw, nbY, nw, nbH, 9, 0, go(S_ONLINE));
+        navItem("أونلاين 🌐", W - M - 2 * nw, nbY, nw, nbH, 9, 0, new Runnable() { public void run() { click(new Runnable() { public void run() { session(); screen = S_ONLINE; } }); } });
         navItem("هدية اليوم", W - M - 3 * nw, nbY, nw, nbH, 12, meta.giftReady() ? 1 : 0, new Runnable() { public void run() { click(new Runnable() { public void run() { if (meta.claimGift()) { say("+" + meta.giftAmount() + " عملة"); sfx.play(Sfx.WIN); } else say("استلمت هدية اليوم"); } }); } });
         navItem("الإعدادات", M, nbY, nw, nbH, 8, 0, go(S_SETTINGS));
     }
@@ -948,13 +948,87 @@ public class GameView extends View {
     void openPre(int m, int i, int back) { isOnlineMatch = false; preMode = m; preIdx = i; preBack = back; screen = S_PRE; }
     void startMatch(int idx) { openPre(0, idx, S_LADDER); }
     void startChallenge(int ci) { openPre(1, ci, S_CHALS); }
+
+    // ---------------- online: the session this screen talks to ----------------
+    OnlineSession net;
+    int ctrlTeam = 0;                 // 0 = this phone plays team 0, 1 = it is the guest playing team 1
+    String onlineHome = "", onlineAway = "";
+    int onlineCrest0 = 0, onlineCrest1 = 0;
+
+    final OnlineSession.Ui netUi = new OnlineSession.Ui() {
+        public void onStateChanged() { invalidate(); }
+        public void onMatchStart(Sim s) {
+            isOnlineMatch = true;
+            mode = 99;
+            ctrlTeam = (net != null && !net.host) ? 1 : 0;
+            String peer = net == null || net.peerName.isEmpty() ? "الخصم" : net.peerName;
+            if (ctrlTeam == 0) { onlineHome = meta.teamName(); onlineAway = peer; }
+            else { onlineHome = peer; onlineAway = meta.teamName(); }
+            onlineCrest0 = ctrlTeam == 0 ? meta.crest() : 0;
+            onlineCrest1 = ctrlTeam == 1 ? meta.crest() : 0;
+            beginMatch(s);
+        }
+        public void onEvent(Sim.Ev e) { if (screen == S_MATCH) handleEvent(e); }
+        public void onMatchEnd(int g0, int g1) { /* the sim's own over flag drives finishOnline */ }
+        public void onProblem(String text) { say(text); }
+    };
+
+    OnlineSession session() {
+        if (net == null) { net = new OnlineSession(); net.bind(netUi); }
+        return net;
+    }
+
+    /** Host pressed start: build the match, hand it to the session, and follow it locally. */
     void startOnlineMatch() {
-        isOnlineMatch = true;
-        mode = 99;
+        OnlineSession o = session();
+        if (o.state != OnlineSession.READY) { say("لازم يدخل الخصم بالكود أولاً"); return; }
+        long seed = System.nanoTime();
         oppIdx = meta.ladderOpen();
-        Sim s = meta.buildMatch(oppIdx, System.nanoTime());
-        s.t[1].aiLevel = 0f; // Completely disable AI on Team 1 for online match
-        beginMatch(s);
+        Sim s = meta.buildMatch(oppIdx, seed);
+        s.matchLen = meta.matchLen();
+        s.extraLen = s.matchLen >= 150 ? 45f : 30f;
+        s.userTarget = 0; s.mods = 0;
+        mode = 99;
+        isOnlineMatch = true; ctrlTeam = 0;
+        onlineHome = meta.teamName();
+        onlineAway = o.peerName.isEmpty() ? "الخصم" : o.peerName;
+        onlineCrest0 = meta.crest(); onlineCrest1 = (oppIdx + 1) % 6;
+        o.hostStart(s, seed);
+    }
+
+    // ---- actions: played here when this phone owns the simulation, sent when it does not ----
+    boolean guestSide() { return isOnlineMatch && ctrlTeam == 1; }
+    boolean aShoot(float charge, float aim) {
+        if (guestSide()) { net.act(NetCodec.ACT_SHOOT, Math.round(charge * 100f) | (Math.round((aim + 1f) * 100f) << 8)); return true; }
+        return sim != null && sim.userShoot(charge, aim);
+    }
+    boolean aLob(float charge, float aim) {
+        if (guestSide()) { net.act(NetCodec.ACT_LOB, Math.round(charge * 100f) | (Math.round((aim + 1f) * 100f) << 8)); return true; }
+        return sim != null && sim.userLob(charge, aim);
+    }
+    boolean aPass(float jx, float jy) {
+        if (guestSide()) {
+            int a = Math.round((Sim.clamp(jx, -1f, 1f) + 1f) * 100f) | (Math.round((Sim.clamp(jy, -1f, 1f) + 1f) * 100f) << 8);
+            net.act(NetCodec.ACT_PASS, a); return true;
+        }
+        return sim != null && sim.userPass(jx, jy);
+    }
+    boolean aTackle() {
+        if (guestSide()) { net.act(NetCodec.ACT_TACKLE, 0); return true; }
+        return sim != null && sim.userTackle();
+    }
+    boolean aDive(int dir) {
+        if (guestSide()) { net.act(NetCodec.ACT_DIVE, dir); return true; }
+        return sim != null && sim.keeperDive(dir);
+    }
+    void aSwitch() { if (guestSide()) net.act(NetCodec.ACT_SWITCH, 0); else if (sim != null) sim.userSwitch(); }
+    boolean aDribble() {
+        if (guestSide()) { net.act(NetCodec.ACT_DRIBBLE, 0); return true; }
+        return sim != null && sim.userDribble();
+    }
+    boolean aPower(int slot) {
+        if (guestSide()) { net.act(NetCodec.ACT_POWER, slot); return true; }
+        return sim != null && sim.usePower(0, slot);
     }
     /** Builds the match the pre-match screen is describing, with the settings as they stand now. */
     Sim buildFor(int m, int i) {
@@ -965,16 +1039,19 @@ public class GameView extends View {
         oppIdx = i; return meta.buildMatch(i, System.nanoTime());
     }
     void launchPre() { Sim s = buildFor(preMode, preIdx); if (!meta.tutorialDone()) { pendingSim = s; screen = S_TUT; } else beginMatch(s); }
-    void restart() { Sim s = buildFor(mode, mode == 1 ? chalIdx : oppIdx); if (!meta.tutorialDone()) { pendingSim = s; screen = S_TUT; } else beginMatch(s); }
+    void restart() {
+        if (isOnlineMatch) { isOnlineMatch = false; ctrlTeam = 0; screen = S_ONLINE; return; }
+        Sim s = buildFor(mode, mode == 1 ? chalIdx : oppIdx); if (!meta.tutorialDone()) { pendingSim = s; screen = S_TUT; } else beginMatch(s);
+    }
     void beginMatch(Sim s) {
         sim = s; screen = S_MATCH; paused = false; acc = 0; resultPlayed = false; result = null; parts.clear(); trailN = 0;
         joyId = -1; chargeId = -1; charging = false; sim.moveX = sim.moveY = 0; shakeT = 0; bannerT = 0; matchT = 0;
         comm = ""; commT = 0; commIn = 0; halfDone = false; bannerSub = null;
         introT = 1.1f; sim.pause = Math.max(sim.pause, 1.1f);
         if (isOnlineMatch) {
-            sim.t[1].aiLevel = 0f;
-            introComp = "مباراة أونلاين حية 🌐 · " + meta.teamName() + " ضد المنافس الشبكي";
-            commentary("انطلاق المباراة أونلاين عبر الشبكة 🌐");
+            // team 1 belongs to the other phone; its AI level only shapes the team-mates around him
+            introComp = "أونلاين 🌐 · " + onlineHome + " ضد " + onlineAway;
+            commentary("انطلاق المباراة أونلاين 🌐");
         } else {
             introComp = mode == 1 ? "تحدّي · " + Meta.CHALS[chalIdx].name : mode == 2 ? "كأس القوى · " + Meta.CUP_ROUNDS[Math.max(0, Math.min(2, meta.cupStage()))] : mode == 3 ? "دوري النجوم · " + meta.divName() + " · الجولة " + (meta.lgRound() + 1) + " من " + Meta.LG_ROUNDS : "المسيرة · الموسم " + meta.season() + " · المرحلة " + (oppIdx + 1) + " من " + Meta.LADDER.length;
         }
@@ -1009,6 +1086,7 @@ public class GameView extends View {
     }
     void updateMatch(float dt) {
         if (sim == null) return;
+        if (isOnlineMatch) { updateOnline(dt); return; }
         int cm = meta.cam(); r3.view = cm >= Meta.CAM_NAMES.length - 1 ? -1 : cm;
         if (!paused && !tutorial && !sim.over) {
             float mul = meta.speedMul();
@@ -1025,6 +1103,31 @@ public class GameView extends View {
         if (shakeT > 0) shakeT -= dt; if (bannerT > 0) bannerT -= dt;
         if (sim.over && !resultPlayed) { resultPlayed = true; finishMatch(); }
     }
+    /** Online: the session owns the clock. The host steps the match, the guest just paints. */
+    void updateOnline(float dt) {
+        int cm = meta.cam(); r3.view = cm >= Meta.CAM_NAMES.length - 1 ? -1 : cm;
+        if (net != null) net.tick(dt);
+        if (introT > 0) introT -= dt;
+        if (shakeT > 0) shakeT -= dt;
+        if (bannerT > 0) bannerT -= dt;
+        if (charging) chargeT += dt;
+        if (sim != null && sim.over && !resultPlayed) { resultPlayed = true; finishOnline(); }
+    }
+
+    /** Online full time: no trophies, no ladder, no coins - it is a friendly. */
+    void finishOnline() {
+        Meta.Result r = new Meta.Result();
+        int mine = ctrlTeam == 0 ? sim.t[0].goals : sim.t[1].goals;
+        int theirs = ctrlTeam == 0 ? sim.t[1].goals : sim.t[0].goals;
+        r.goalsFor = mine; r.goalsAgainst = theirs;
+        r.win = mine > theirs; r.draw = mine == theirs;
+        Meta.fillStats(r, sim);
+        r.extra = "مباراة أونلاين · ما بتنحسب على المسيرة";
+        result = r; screen = S_RESULT;
+        sfx.play(r.win ? Sfx.WIN : Sfx.LOSE);
+        if (r.win) confetti(0xFFFFD54F);
+    }
+
     void handleEvent(Sim.Ev e) {
         Sim s = sim; float bx = sX(s.ball.x, s.ball.z + 1f, s.ball.y), by = sY(s.ball.x, s.ball.z + 1f, s.ball.y);
         switch (e.type) {
@@ -1071,6 +1174,7 @@ public class GameView extends View {
         if (Math.hypot(s.ball.vx, s.ball.vy) > 22 && s.ball.owner == null) { trail[trailN % 12][0] = s.ball.x; trail[trailN % 12][1] = 0.62f + Math.max(0, s.ball.z); trail[trailN % 12][2] = s.ball.y; trail[trailN % 12][3] = 0.25f; trailN++; }
     }
     void finishMatch() {
+        if (isOnlineMatch) { finishOnline(); return; }
         result = mode == 1 ? meta.finishChallenge(chalIdx, sim) : mode == 2 ? meta.finishCup(sim) : mode == 3 ? meta.finishLeague(sim) : meta.finishMatch(oppIdx, sim); sfx.play(result.win ? Sfx.WIN : Sfx.LOSE); screen = S_RESULT;
         if (result.win) confetti(0xFFFFD54F);
         if (mode == 3 && result.extra == null) { int rr = meta.lgRound(); result.extra = "المركز " + meta.lgPos() + " في الدوري بعد " + Meta.rounds(rr); }
@@ -1315,14 +1419,17 @@ public class GameView extends View {
         float bw = Math.min(W * 0.50f, S2 * 1.36f), bh2 = S2 * 0.155f, bx = (W - bw) / 2f, by = S2 * 0.018f;
         sticker(bx, by, bw, bh2, PAPER, bh2 * 0.36f);
         float cr = bh2 * 0.26f;
-        crest(bx + bw - bh2 * 0.50f, by + bh2 * 0.44f, cr, meta.crest(), Meta.KIT_COLOR[meta.kit()]);
-        crest(bx + bh2 * 0.50f, by + bh2 * 0.44f, cr, oppIdx % 6, Meta.LADDER[oppIdx].color);
-        String homeName = meta.teamName(), awayName = mode == 1 ? "تحدّي" : Meta.LADDER[oppIdx].name.replace(" (زعيم)", "");
+        String homeName = isOnlineMatch ? onlineHome : meta.teamName();
+        String awayName = isOnlineMatch ? onlineAway : (mode == 1 ? "تحدّي" : Meta.LADDER[oppIdx].name.replace(" (زعيم)", ""));
+        crest(bx + bw - bh2 * 0.50f, by + bh2 * 0.44f, cr, isOnlineMatch ? onlineCrest0 : meta.crest(), Meta.KIT_COLOR[meta.kit()]);
+        crest(bx + bh2 * 0.50f, by + bh2 * 0.44f, cr, isOnlineMatch ? onlineCrest1 : oppIdx % 6, isOnlineMatch ? Meta.KIT_COLOR[Math.max(0, Math.min(Meta.KIT_COLOR.length - 1, s.t[1].kit))] : Meta.LADDER[oppIdx].color);
         head(homeName, bx + bw - bh2 * 0.94f, by + bh2 * 0.55f, bw * 0.30f, bh2 * 0.23f, INK, Paint.Align.RIGHT);
         head(awayName, bx + bh2 * 0.94f, by + bh2 * 0.55f, bw * 0.30f, bh2 * 0.23f, INK, Paint.Align.LEFT);
         float sw = bh2 * 0.98f, sh = bh2 * 0.58f;
         sticker(W / 2f - sw / 2f, by + bh2 * 0.12f, sw, sh, 0xFFFFF1CE, sh * 0.26f);
-        num(s.t[0].goals + " - " + s.t[1].goals, W / 2f, by + bh2 * 0.12f + sh * 0.76f, sh * 0.82f, INK, Paint.Align.CENTER);
+        int hl = isOnlineMatch ? (ctrlTeam == 0 ? s.t[0].goals : s.t[1].goals) : s.t[0].goals;
+        int al = isOnlineMatch ? (ctrlTeam == 0 ? s.t[1].goals : s.t[0].goals) : s.t[1].goals;
+        num(hl + " - " + al, W / 2f, by + bh2 * 0.12f + sh * 0.76f, sh * 0.82f, INK, Paint.Align.CENTER);
         int tl = (int) Math.ceil(s.timeLeft());
         String clk = (tl / 60) + ":" + (tl % 60 < 10 ? "0" : "") + (tl % 60);
         float cw2 = bh2 * 0.66f, chh = bh2 * 0.30f;
@@ -1390,11 +1497,12 @@ public class GameView extends View {
         boolean canDrib = s.active != null && s.ball.owner == s.active && s.active.dribCd <= 0;
         boolean dribReady = s.active != null && s.active.dribCd <= 0;
         ctlCircleC(drX(), drY(), drR(), "مراوغة", drR() * 0.38f, dribReady ? ORANGE : 0xFFBDB3C9, canDrib);
+        Sim.Team mine = s.t[ctrlTeam];
         for (int i = 0; i < 4; i++) {
-            int id = s.t[0].powers[i]; if (id < 0) continue;
+            int id = mine.powers[i]; if (id < 0) continue;
             float x = pbxS()[i], y = H - S() * 0.52f, r = pr();
-            boolean locked = !s.abilitiesUnlocked();
-            boolean off = s.userPowersOff || s.t[0].uses[i] <= 0 || locked; float cd = s.t[0].cd[i];
+            boolean locked = !s.abilitiesUnlocked(ctrlTeam);
+            boolean off = s.userPowersOff || mine.uses[i] <= 0 || locked; float cd = mine.cd[i];
             int[] pc = {GOLD, CANDY, BLUE, TEAL};
             int fill = off ? 0xFFBDB3C9 : pc[id % 4];
             disc(x, y, r, fill);
@@ -1403,7 +1511,7 @@ public class GameView extends View {
             num(String.valueOf(i + 1), x + r * 0.62f, y + r * 0.34f, r * 0.46f, inkOn(fill), Paint.Align.CENTER);
             p.setColor(0xFFFFF6E3); c.drawCircle(x + r * 0.78f, y + r * 0.72f, r * 0.30f, p);
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(2f, r * 0.05f)); p.setColor(INK); c.drawCircle(x + r * 0.78f, y + r * 0.72f, r * 0.30f, p); p.setStyle(Paint.Style.FILL);
-            num(String.valueOf(s.t[0].uses[i]), x + r * 0.78f, y + r * 0.72f + r * 0.13f, r * 0.34f, INK, Paint.Align.CENTER);
+            num(String.valueOf(mine.uses[i]), x + r * 0.78f, y + r * 0.72f + r * 0.13f, r * 0.34f, INK, Paint.Align.CENTER);
             String pn = Meta.POWER_NAMES[id];
             float fs = Math.max(S() * 0.023f, r * 0.34f);
             tp.setTypeface(tHead); tp.setTextSize(fs); float ptw = tp.measureText(pn) + fs * 0.95f; tp.setTypeface(tBody);
@@ -1413,7 +1521,7 @@ public class GameView extends View {
             head(pn, pcx, pcy - fs * 0.05f, ptw - fs * 0.7f, fs, INK, Paint.Align.CENTER);
             if (locked) padlock(x, y - r * 0.06f, r * 0.34f);
         }
-        if (!s.abilitiesUnlocked()) line("تُفتح بعد أول هدف", Math.min(W * 0.5f, pbxS()[3] + pr() * 1.1f), H - S() * 0.52f + pr() * 2.35f, S() * 0.30f, S() * 0.021f, CHALK_D, Paint.Align.CENTER);
+        if (!s.abilitiesUnlocked(ctrlTeam)) line("تُفتح بعد أول هدف", Math.min(W * 0.5f, pbxS()[3] + pr() * 1.1f), H - S() * 0.52f + pr() * 2.35f, S() * 0.30f, S() * 0.021f, CHALK_D, Paint.Align.CENTER);
     }
     /** Small padlock: the ability is still locked this match. */
     void padlock(float x, float y, float r) {
@@ -1465,7 +1573,7 @@ public class GameView extends View {
     }
     int hitPower(float x, float y) {
         Sim s = sim; if (s == null) return -1;
-        for (int i = 0; i < 4; i++) { if (s.t[0].powers[i] < 0) continue; if (Math.hypot(x - pbxS()[i], y - (H - S() * 0.52f)) < pr() * 1.35f) return i; }
+        for (int i = 0; i < 4; i++) { if (s.t[ctrlTeam].powers[i] < 0) continue; if (Math.hypot(x - pbxS()[i], y - (H - S() * 0.52f)) < pr() * 1.35f) return i; }
         return -1;
     }
     void drawPause() {
@@ -1619,111 +1727,84 @@ public class GameView extends View {
         }
     }
 
-    public void connectWithRoomCode(String code) {
-        String targetIp = NetManager.getIpFromPin(code);
-        say("جارٍ الاتصال بكود الغرفة " + code + "...");
-        netManager.connectHost(targetIp, 8888, new NetManager.Listener() {
-            public void onConnected(String peerIp) {
-                onlineConnected = true;
-                say("تم الاتصال أونلاين بالغرفة بنجاح!");
-                sfx.play(Sfx.POWER);
-            }
-            public void onMessageReceived(String msg) {
-                if (sim != null) sim.unpackState(msg);
-            }
-            public void onError(String err) { say(err); }
-            public void onDisconnected() { onlineConnected = false; say("انقطع الاتصال بالمنافس"); }
-        });
+    // ---------------- ONLINE ----------------
+    /** Hosting: open a room and wait for the code to come back from the relay. */
+    void startHosting() {
+        session().host(NetConfig.SERVER_URL, meta.teamName());
+        say("جارٍ فتح غرفة...");
     }
 
-    NetManager netManager = new NetManager();
-    boolean onlineConnected = false;
-    String fixedRoomCode = "";
-    boolean roomCreated = false;
+    /** Joining: the code the host read out. */
+    void startJoining(String code) {
+        String c = code == null ? "" : code.trim().toUpperCase().replace(" ", "");
+        if (c.length() < 4) { say("الكود قصير، لازم " + OnlineSession.codeLength() + " خانات"); return; }
+        session().join(NetConfig.SERVER_URL, c, meta.teamName());
+        say("جارٍ الدخول للغرفة " + c + "...");
+    }
+
+    void leaveOnline() {
+        if (net != null) net.leave();
+        isOnlineMatch = false; ctrlTeam = 0;
+        screen = S_MENU;
+    }
+
     void drawOnlineLobby() {
-        bg(); header("اللعب عبر الإنترنت والشبكة");
-        float S2 = S(), M = S2 * 0.06f, w = W - 2 * M, h = S2 * 0.62f, y = S2 * 0.20f;
+        bg(); header("اللعب أونلاين", new Runnable() { public void run() { leaveOnline(); } });
+        float S2 = S(), M = S2 * 0.06f, w = W - 2 * M, h = S2 * 0.62f, y = S2 * 0.185f;
         card(M, y, w, h, CARD);
+        OnlineSession o = session();
+        int st = o.state;
 
-        String myIp = NetManager.getLocalIpAddress();
-        if (fixedRoomCode.isEmpty()) fixedRoomCode = NetManager.getPinFromIp(myIp);
+        line("بين أي هاتفين في العالم · عبر خادم مجاني", W / 2, y + S2 * 0.070f, w * 0.90f, S2 * 0.034f, MUTED, Paint.Align.CENTER);
+        int stc = (st == OnlineSession.DEAD) ? CANDY : (st == OnlineSession.READY || st == OnlineSession.PLAYING) ? TEAL : GOLD;
+        line(o.statusText(), W / 2, y + S2 * 0.135f, w * 0.90f, S2 * 0.038f, stc, Paint.Align.CENTER);
 
-        line("خادم اللعب المباشر - غرفة خاصة بكود 🌐", W / 2, y + S2 * 0.08f, w * 0.85f, S2 * 0.045f, GOLD, Paint.Align.CENTER);
-        line(onlineConnected ? "الحالة: متصل بالخصم بنجاح 🟢" : (roomCreated ? "الحالة: بانتظار دخول الطرف الآخر برمز الغرفة " + fixedRoomCode + "... 🟡" : "الحالة: اضغط 'إنشاء غرفة بكود' لبدء الانتظار"), W / 2, y + S2 * 0.16f, w * 0.85f, S2 * 0.032f, onlineConnected ? ACCENT : ORANGE, Paint.Align.CENTER);
-        line("رمز غرفتك الثابت: " + fixedRoomCode + "   ·   (أعطه لصديقك)", W / 2, y + S2 * 0.23f, w * 0.85f, S2 * 0.028f, MUTED, Paint.Align.CENTER);
+        if (!o.roomCode.isEmpty()) {
+            line("كود الغرفة — أعطه لصاحبك", W / 2, y + S2 * 0.205f, w * 0.7f, S2 * 0.028f, MUTED, Paint.Align.CENTER);
+            float cw2 = S2 * 0.36f, ch2 = S2 * 0.100f;
+            sticker(W / 2 - cw2 / 2, y + S2 * 0.222f, cw2, ch2, 0xFFFFF1CE, ch2 * 0.30f);
+            num(o.roomCode, W / 2, y + S2 * 0.222f + ch2 * 0.74f, ch2 * 0.60f, INK, Paint.Align.CENTER);
+        }
 
-        button("إنشاء غرفة بكود 🔑", W / 2 - S2 * 0.44f, y + S2 * 0.32f, S2 * 0.28f, S2 * 0.10f, BLUE, new Runnable() {
-            public void run() {
-                if (!roomCreated) {
-                    roomCreated = true;
-                    say("تم إنشاء الغرفة! الرمز الثابت هو: " + fixedRoomCode);
-                    netManager.startHost(8888, new NetManager.Listener() {
-                        public void onConnected(String peerIp) {
-                            onlineConnected = true;
-                            say("انضم الطرف الآخر للغرفة بنجاح!");
-                            sfx.play(Sfx.WIN);
-                        }
-                        public void onMessageReceived(String msg) {
-                            if (sim != null) sim.unpackState(msg);
-                        }
-                        public void onError(String err) { say(err); }
-                        public void onDisconnected() { onlineConnected = false; say("انقطع الاتصال بالمنافس"); }
-                    });
-                } else {
-                    say("الغرفة مفتوحة بالفعل برمز: " + fixedRoomCode);
-                }
-            }
+        float by = y + S2 * 0.345f, bh = S2 * 0.095f, bw = w * 0.40f;
+        boolean canPick = st == OnlineSession.IDLE || st == OnlineSession.DEAD;
+        if (canPick) {
+            button("إنشاء غرفة", W / 2 - bw - S2 * 0.012f, by, bw, bh, BLUE, new Runnable() {
+                public void run() { click(new Runnable() { public void run() { startHosting(); } }); }
+            });
+            button("الانضمام بكود", W / 2 + S2 * 0.012f, by, bw, bh, PURPLE, new Runnable() {
+                public void run() { click(new Runnable() { public void run() {
+                    if (getContext() instanceof MainActivity) ((MainActivity) getContext()).promptRoomCode(GameView.this);
+                } }); }
+            });
+        } else if (st == OnlineSession.WAITING && o.host) {
+            line("خصمك يفتح اللعبة ويختار «الانضمام بكود» ثم يكتب الكود فوق", W / 2, by + bh * 0.55f, w * 0.84f, S2 * 0.028f, MUTED, Paint.Align.CENTER);
+        } else if (st == OnlineSession.CONNECTING) {
+            line("لحظة...", W / 2, by + bh * 0.55f, w * 0.6f, S2 * 0.030f, MUTED, Paint.Align.CENTER);
+        } else if (st == OnlineSession.DEAD) {
+            button("محاولة جديدة", W / 2 - bw / 2, by, bw, bh, GOLD, new Runnable() {
+                public void run() { click(new Runnable() { public void run() { if (net != null) net.leave(); } }); }
+            });
+        }
+
+        // start / back to match
+        float sy = y + S2 * 0.470f, sh2 = S2 * 0.105f, sw2 = w * 0.62f;
+        if (st == OnlineSession.READY && o.host) {
+            button("بدء المباراة ⚽", W / 2 - sw2 / 2, sy, sw2, sh2, ACCENT, new Runnable() {
+                public void run() { click(new Runnable() { public void run() { startOnlineMatch(); } }); }
+            });
+        } else if (st == OnlineSession.READY && !o.host) {
+            button("بانتظار المستضيف يبدأ ⏳", W / 2 - sw2 / 2, sy, sw2, sh2, CARD2, new Runnable() { public void run() { } });
+        } else if (st == OnlineSession.PLAYING) {
+            button("رجوع للمباراة", W / 2 - sw2 / 2, sy, sw2, sh2, ACCENT, go(S_MATCH));
+        }
+
+        button("رجوع", M + S2 * 0.01f, H - S2 * 0.13f, w * 0.24f, S2 * 0.085f, CARD2, new Runnable() {
+            public void run() { click(new Runnable() { public void run() { leaveOnline(); } }); }
         });
-
-        button("إدخال كود الغرفة 🔢", W / 2 - S2 * 0.14f, y + S2 * 0.32f, S2 * 0.28f, S2 * 0.10f, PURPLE, new Runnable() {
-            public void run() {
-                if (getContext() instanceof MainActivity) {
-                    ((MainActivity) getContext()).promptRoomCode(GameView.this);
-                }
-            }
-        });
-
-        button("البحث التلقائي 🔍", W / 2 + S2 * 0.16f, y + S2 * 0.32f, S2 * 0.28f, S2 * 0.10f, ACCENT, new Runnable() {
-            public void run() {
-                say("جارٍ البحث التلقائي عن أصدقاء قريبين...");
-                netManager.discoverHosts(new NetManager.DiscoveryListener() {
-                    public void onHostDiscovered(final String hostIp, String roomName) {
-                        say("تم العثور على الغرفة! جارٍ الانضمام...");
-                        netManager.connectHost(hostIp, 8888, new NetManager.Listener() {
-                            public void onConnected(String peerIp) {
-                                onlineConnected = true;
-                                say("تم الاتصال أونلاين بنجاح!");
-                                sfx.play(Sfx.POWER);
-                            }
-                            public void onMessageReceived(String msg) {
-                                if (sim != null) sim.unpackState(msg);
-                            }
-                            public void onError(String err) { say(err); }
-                            public void onDisconnected() { onlineConnected = false; say("انقطع الاتصال بالمنافس"); }
-                        });
-                    }
-                    public void onDiscoveryTimeout() {
-                        say("لم يتم العثور على خادم قريب تلقائياً. اضغط استضافة غرفة بالهاتف الآخر");
-                    }
-                });
-            }
-        });
-
-        button(onlineConnected ? "بدء المباراة المباشرة مع الخصم المتصل ⚽" : "بانتظار اتصال خصم حقيقي... ⏳", W / 2 - S2 * 0.28f, y + S2 * 0.48f, S2 * 0.56f, S2 * 0.11f, onlineConnected ? ACCENT : CARD2, new Runnable() {
-            public void run() {
-                click(new Runnable() {
-                    public void run() {
-                        if (!onlineConnected) {
-                            say("لا يوجد منافس متصل حالياً! يجب انضمام هاتف آخر عبر الشبكة أولاً.");
-                        } else {
-                            say("انطلاق المباراة أونلاين!");
-                            sfx.play(Sfx.WHISTLE);
-                            startOnlineMatch();
-                        }
-                    }
-                });
-            }
-        });
+        if (!o.peerName.isEmpty()) {
+            line("الخصم: " + o.peerName, W - M - S2 * 0.01f, H - S2 * 0.075f, w * 0.40f, S2 * 0.026f, MUTED, Paint.Align.RIGHT);
+        }
     }
 
     // ---------------- STATS ----------------
@@ -1770,7 +1851,7 @@ public class GameView extends View {
         float cw = W * 0.74f, ch = S2 * 0.86f, cx = (W - cw) / 2, cy = (H - ch) / 2;
         sticker(cx, cy, cw, ch, PAPER, S2 * 0.040f);
         // ribbon: which match this was
-        String tag = mode == 1 ? "تحدّي · " + Meta.CHALS[chalIdx].name : mode == 3 ? "دوري النجوم · الجولة " + meta.lgRound() : mode == 2 ? "كأس القوى" : "المسيرة · " + Meta.LADDER[oppIdx].name.replace(" (زعيم)", "");
+        String tag = isOnlineMatch ? "أونلاين · " + onlineHome + " ضد " + onlineAway : mode == 1 ? "تحدّي · " + Meta.CHALS[chalIdx].name : mode == 3 ? "دوري النجوم · الجولة " + meta.lgRound() : mode == 2 ? "كأس القوى" : "المسيرة · " + Meta.LADDER[oppIdx].name.replace(" (زعيم)", "");
         float ribW = cw * 0.42f, ribH = S2 * 0.050f;
         sticker(cx + cw - ribW - S2 * 0.030f, cy - ribH * 0.42f, ribW, ribH, GOLD, ribH * 0.46f);
         line(tag, cx + cw - S2 * 0.030f - ribW / 2, cy + ribH * 0.16f, ribW * 0.90f, ribH * 0.60f, INK, Paint.Align.CENTER);
@@ -1856,10 +1937,10 @@ public class GameView extends View {
         if (sim == null || sim.over) return;
         if (hitButtons(x, y)) return; // pause button
         int pw = hitPower(x, y);
-        if (pw >= 0) { if (sim.usePower(0, pw)) { sfx.play(Sfx.CLICK); buzz(40); } drainEvents(); return; }
+        if (pw >= 0) { if (aPower(pw)) { sfx.play(Sfx.CLICK); buzz(40); } drainEvents(); return; }
         if (diveOn && sim.active != null && sim.active.isKeeper() && Math.hypot(x - lbX(), y - lbY()) > lbR() * 1.25f && Math.hypot(x - bigX(), y - bigY()) > bigR() * 1.15f && Math.hypot(x - smX(), y - smY()) > smR() * 1.25f) {
             int dir = Math.hypot(x - dvx[1], y - dvy[1]) < Math.hypot(x - dvx[0], y - dvy[0]) ? 1 : -1;
-            if (sim.keeperDive(dir)) buzz(60); drainEvents(); return;
+            if (aDive(dir)) buzz(60); drainEvents(); return;
         }
         if (Math.hypot(x - lbX(), y - lbY()) < lbR() * 1.25f) {
             if (hasBall(sim)) { chargeId = id; charging = true; chargeT = 0; chargeLob = true; }
@@ -1867,26 +1948,28 @@ public class GameView extends View {
         }
         if (Math.hypot(x - bigX(), y - bigY()) < bigR() * 1.15f) {
             if (hasBall(sim)) { chargeId = id; charging = true; chargeT = 0; chargeLob = false; }
-            else if (sim.active != null && sim.active.isKeeper() && sim.keeperMode == 2) { if (sim.keeperDive(0)) buzz(60); drainEvents(); }
-            else { if (sim.userTackle()) buzz(60); drainEvents(); }
+            else if (sim.active != null && sim.active.isKeeper() && sim.keeperMode == 2) { if (aDive(0)) buzz(60); drainEvents(); }
+            else { if (aTackle()) buzz(60); drainEvents(); }
             return;
         }
         if (Math.hypot(x - smX(), y - smY()) < smR() * 1.25f) {
-            if (hasBall(sim)) { if (sim.userPass(wjx(), wjy())) buzz(30); }
-            else { sim.userSwitch(); buzz(20); }
+            if (hasBall(sim)) { if (aPass(wjx(), wjy())) buzz(30); }
+            else { aSwitch(); buzz(20); }
             drainEvents(); return;
         }
         if (Math.hypot(x - drX(), y - drY()) < drR() * 1.2f) {
-            if (sim.userDribble()) { sfx.play(Sfx.CLICK); buzz(40); }
+            if (aDribble()) { sfx.play(Sfx.CLICK); buzz(40); }
             drainEvents(); return;
         }
         if (x < W * 0.45f && joyId == -1) { joyId = id; joyOx = x; joyOy = y; joyX = joyY = 0; sim.moveX = sim.moveY = 0; }
     }
     float wjx() { return joyX * r3.rX + (-joyY) * r3.hfX; } float wjy() { return joyX * r3.rZ + (-joyY) * r3.hfZ; }
     void applyJoy() {
-        if (sim == null) return; if (joyId == -1) { sim.moveX = sim.moveY = 0; return; }
+        if (sim == null) return;
+        if (joyId == -1) { sim.moveX = sim.moveY = 0; if (guestSide() && net != null) net.setStick(0, 0); return; }
         float jm = (float) Math.hypot(joyX, joyY), bst = Math.min(1.25f, 1f + 0.25f / Math.max(jm, 0.3f));
         sim.moveX = wjx() * bst; sim.moveY = wjy() * bst;
+        if (guestSide() && net != null) net.setStick(sim.moveX, sim.moveY);
     }
     void move(int id, float x, float y) {
         if (screen != S_MATCH || sim == null) return;
@@ -1902,7 +1985,7 @@ public class GameView extends View {
             chargeId = -1;
             if (charging && screen == S_MATCH && sim != null && !sim.over && hasBall(sim) && chargeT > 0.05f) {
                 float aim = Math.hypot(joyX, joyY) > 0.3f ? Sim.clamp(wjy(), -1f, 1f) : 0f;
-                if (chargeLob ? sim.userLob(Sim.clamp(chargeT / 0.45f, 0.35f, 1f), aim) : sim.userShoot(Sim.clamp(chargeT / 0.45f, 0.3f, 1f), aim)) buzz(50);
+                if (chargeLob ? aLob(Sim.clamp(chargeT / 0.45f, 0.35f, 1f), aim) : aShoot(Sim.clamp(chargeT / 0.45f, 0.3f, 1f), aim)) buzz(50);
                 drainEvents();
             }
             charging = false; chargeLob = false;

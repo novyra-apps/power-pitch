@@ -49,16 +49,16 @@ public class MainActivity extends Activity {
         runOnUiThread(new Runnable() {
             public void run() {
                 final android.widget.EditText input = new android.widget.EditText(MainActivity.this);
-                input.setHint("أدخل كود الغرفة (مثال: 1115)");
-                input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+                input.setHint("كود الغرفة (٦ خانات، مثل K7M2QX)");
+                input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
                 new android.app.AlertDialog.Builder(MainActivity.this)
-                        .setTitle("إدخال كود الغرفة للاتصال")
+                        .setTitle("انضمام لغرفة")
                         .setView(input)
                         .setPositiveButton("اتصال", new android.content.DialogInterface.OnClickListener() {
                             public void onClick(android.content.DialogInterface dialog, int which) {
                                 String code = input.getText().toString().trim();
                                 if (!code.isEmpty()) {
-                                    gv.connectWithRoomCode(code);
+                                    gv.startJoining(code);
                                 }
                             }
                         })
@@ -91,7 +91,12 @@ public class MainActivity extends Activity {
     @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) hideBars(); }
     @Override protected void onResume() { super.onResume(); sfx.startMusic(); }
     @Override protected void onPause() { super.onPause(); sfx.pauseMusic(); if (view != null) view.onPause2(); }
-    @Override protected void onDestroy() { super.onDestroy(); sfx.release(); }
-    @Override public void onBackPressed() { if (view != null && view.screen == GameView.S_MATCH) { view.paused = true; } else if (view != null && view.screen != GameView.S_MENU) { view.screen = GameView.S_MENU; } else super.onBackPressed(); }
+    @Override protected void onDestroy() { super.onDestroy(); if (view != null) view.leaveOnline(); sfx.release(); }
+    @Override public void onBackPressed() {
+        if (view != null && view.screen == GameView.S_MATCH) { view.paused = true; return; }
+        if (view != null && view.screen == GameView.S_ONLINE) { view.leaveOnline(); return; }
+        if (view != null && view.screen != GameView.S_MENU) { view.screen = GameView.S_MENU; return; }
+        super.onBackPressed();
+    }
 }
 

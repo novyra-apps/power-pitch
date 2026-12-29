@@ -218,12 +218,14 @@ public class Sim {
         } else if (golden && time >= matchLen + extraLen) { finish(); }
         if (over) return;
         chooseActive(dt);
+        if (netCtrl) chooseNetActive(dt);
         for (int ti = 0; ti < 2; ti++) for (Player p : t[ti].p) {
             if (p.frozen > 0 || p.stun > 0) { p.vx *= 0.9f; p.vy *= 0.9f; }
             else if (ti == 0 && p == active && (!p.isKeeper() || (keeperCtl && keeperMode != 2))) userMove(p, dt);
+            else if (ti == 1 && netCtrl && p == netActive) netMove(p, dt);
             else ai(p, dt);
         }
-        if (t[1].aiLevel > 0) aiPowers(1, dt);
+        if (t[1].aiLevel > 0 && !netCtrl) aiPowers(1, dt);
         if (t[0].aiLevel > 0 && !t[0].isUser) aiPowers(0, dt);
         movePlayers(dt);
         updateRockets(dt);
@@ -287,8 +289,95 @@ public class Sim {
 
     public void switchTo(Player p) { if (p != null && p.team == 0 && !p.isKeeper()) { active = p; manualT = 1.8f; } }
 
-    void userMove(Player p, float dt) {
-        float mx = moveX, my = moveY; float m = (float) Math.sqrt(mx * mx + my * my);
+    // ---------------- online: team 1 driven by the other phone ----------------
+    /** When set, team 1 stops being an AI team and answers netMoveX/netMoveY instead. */
+    public boolean netCtrl;
+    public float netMoveX, netMoveY;
+    public Player netActive;
+    public float netManualT;
+
+    /** The guest's man: whoever on team 1 is nearest the ball, or the carrier. */
+    void chooseNetActive(float dt) {
+        if (netManualT > 0) netManualT -= dt;
+        if (ball.owner != null && ball.owner.team == 1 && !ball.owner.isKeeper()) { netActive = ball.owner; netManualT = 0.8f; return; }
+        if (netManualT <= 0) {
+            Player n = nearestToBall(1, true, null);
+            if (n != null && (netActive == null || netActive.isKeeper() || dist(n.x, n.y, ball.x, ball.y) + 3 < dist(netActive.x, netActive.y, ball.x, ball.y))) netActive = n;
+        }
+    }
+
+    void netMove(Player p, float dt) { movePlayer(p, netMoveX, netMoveY, dt); }
+
+    public boolean netTackle() {
+        if (netActive == null) return false;
+        if (netActive.isKeeper()) return netDive(0);
+        return tackle(netActive);
+    }
+
+    public boolean netDive(int dir) {
+        Player k = netActive;
+        if (k == null || !k.isKeeper() || k.diveT > 0 || pause > 0 || over) return false;
+        if (dir == 0) dir = ball.y >= k.y ? 1 : -1;
+        k.diveT = 0.7f; k.diveDir = dir; k.vy += dir * 26f; k.vx += (ball.x - k.x) * 0.3f; return true;
+    }
+
+    public boolean netPass(float jx, float jy) {
+        Player q = passTarget(1, jx, jy);
+        if (q == null || netActive == null || pause > 0 || over) return false;
+        pass(netActive, q); return true;
+    }
+
+    /** Same one-button shot as the home player, aimed at the goal team 1 attacks. */
+    public boolean netShoot(float charge, float aimY) { return netShot(charge, aimY, false); }
+    public boolean netLob(float charge, float aimY) { return netShot(charge, aimY, true); }
+
+    boolean netShot(float charge, float aimY, boolean lob) {
+        Player p = netActive;
+        if (p == null || ball.owner != p || pause > 0 || over) return false;
+        if (aimY == 0f) { Player kp = t[0].p[GK]; aimY = kp.y > GOAL_Y ? -0.55f : 0.55f; }
+        float gx = goalX(1), gy = GOAL_Y + clamp(aimY, -1f, 1f) * (GOAL_HALF - 1.2f);
+        if (lob) {
+            float pow = clamp(charge, 0.35f, 1f);
+            shoot(p, gx - p.x, gy - p.y, pow * 0.62f, 0f);
+            ball.vz = 13f + 9f * pow; ball.z = 0.4f; lastShotCharge = pow; return true;
+        }
+        float spin = 0f; float dd = Math.abs(gx - p.x);
+        if (Math.abs(aimY) > 0.55f && dd > 20f) { gy += aimY * 6f; spin = -Math.signum(aimY) * 0.7f; }
+        shoot(p, gx - p.x, gy - p.y, clamp(charge, 0.3f, 1f), spin); return true;
+    }
+
+    public boolean netSwitch() {
+        Player cur = netActive, best = null; float bd = 1e9f;
+        for (Player q : t[1].p) { if (q.isKeeper() || q == cur) continue; float d = dist(q.x, q.y, ball.x, ball.y); if (d < bd) { bd = d; best = q; } }
+        if (best == null) return false;
+        netActive = best; netManualT = 1.8f; return true;
+    }
+
+    public boolean netDribble() {
+        Player p = netActive;
+        if (p == null || ball.owner != p || pause > 0 || over || p.dribCd > 0 || p.isKeeper()) return false;
+        float fx = p.fx, fy = p.fy; float m = (float) Math.sqrt(fx * fx + fy * fy);
+        if (m < 0.01f) { fx = dirOf(p.team); fy = 0; m = 1; }
+        fx /= m; fy /= m;
+        float rx = -fy, ry = fx;
+        float sp = speedOf(p);
+        p.vx = (fx * 1.20f + rx * 0.95f) * sp; p.vy = (fy * 1.20f + ry * 0.95f) * sp;
+        float bx2 = p.vx, by2 = p.vy; float bm = (float) Math.sqrt(bx2 * bx2 + by2 * by2);
+        if (bm > 0.01f) { p.fx = bx2 / bm; p.fy = by2 / bm; }
+        p.dribT = 0.45f; p.dribCd = 2.5f;
+        Player o = nearestOpp(p);
+        if (o != null && dist(p.x, p.y, o.x, o.y) < 9f) { o.tackleCd = Math.max(o.tackleCd, 0.85f); o.vx += rx * 7f; o.vy += ry * 7f; o.aiT = Math.max(o.aiT, 0.25f); }
+        events.add(new Ev(E_DRIBBLE, p.team));
+        return true;
+    }
+
+    public boolean netPower(int slot) { return usePower(1, slot); }
+
+    void userMove(Player p, float dt) { movePlayer(p, moveX, moveY, dt); }
+
+    /** The same movement, for any stick: the local one, or the one arriving from the network. */
+    void movePlayer(Player p, float mxIn, float myIn, float dt) {
+        float mx = mxIn, my = myIn; float m = (float) Math.sqrt(mx * mx + my * my);
         float sp = speedOf(p);
         if (m > 0.08f) {
             if (m > 1) { mx /= m; my /= m; m = 1; }
@@ -523,7 +612,8 @@ public class Sim {
         return active != null && tackle(active); }
 
     /** Abilities stay locked until the player has scored in this match; a new match starts locked again. */
-    public boolean abilitiesUnlocked() { return t[0].goals > 0; }
+    public boolean abilitiesUnlocked() { return abilitiesUnlocked(0); }
+    public boolean abilitiesUnlocked(int team) { return t[team].goals > 0; }
 
     /** Dribble: push the ball past the man on your right and step through after it. */
     public boolean userDribble() {
@@ -749,15 +839,17 @@ public class Sim {
     }
 
     /** Teammate that a pass would reach, given joystick direction (jx,jy), or null. */
-    public Player passTarget(float jx, float jy) {
-        Player p = active; if (p == null || ball.owner != p) return null;
+    public Player passTarget(float jx, float jy) { return passTarget(0, jx, jy); }
+
+    public Player passTarget(int team, float jx, float jy) {
+        Player p = team == 0 ? active : netActive; if (p == null || ball.owner != p) return null;
         float jm = (float) Math.sqrt(jx * jx + jy * jy); Player best = null; float bs = -1e9f;
-        for (Player q : t[0].p) {
+        for (Player q : t[team].p) {
             if (q == p) continue; if (q.isKeeper()) continue;
             float dx = q.x - p.x, dy = q.y - p.y; float d = (float) Math.sqrt(dx * dx + dy * dy); if (d < 4f) continue;
             float s;
             if (jm > 0.3f) { float al = (dx * jx + dy * jy) / (d * jm); if (al < 0.2f) continue; s = al * 40f - d * 0.15f; }
-            else { float open = 30f; for (Player o : t[1].p) open = Math.min(open, dist(q.x, q.y, o.x, o.y)); s = (q.x - p.x) * 0.4f + open - d * 0.2f; }
+            else { float open = 30f; for (Player o : t[1 - team].p) open = Math.min(open, dist(q.x, q.y, o.x, o.y)); s = (q.x - p.x) * 0.4f + open - d * 0.2f; }
             if (s > bs) { bs = s; best = q; }
         }
         return best;
@@ -775,34 +867,32 @@ public class Sim {
         if (best != null) switchTo(best);
     }
 
-    // ----- Online Network Synchronization DTO -----
-    public String packState() {
-        StringBuilder sb = new StringBuilder();
-        sb.append((int) time).append(",").append(t[0].goals).append(",").append(t[1].goals).append(";");
-        sb.append(String.format(java.util.Locale.US, "%.2f,%.2f,%.2f,%.2f,%.2f;", ball.x, ball.y, ball.z, ball.vx, ball.vy));
-        for (int ti = 0; ti < 2; ti++) {
-            for (Player p : t[ti].p) {
-                sb.append(String.format(java.util.Locale.US, "%.2f,%.2f,%.2f,%.2f;", p.x, p.y, p.vx, p.vy));
-            }
-        }
-        return sb.toString();
+    /**
+     * The guest's display copy of a match: the same teams and names, but never simulated.
+     * NetCodec.paint() is the only thing that moves these players.
+     */
+    public static Sim buildGhost(long seed, int arenaId, int n, int kit0, int kit1, int boss0, int boss1,
+                                 int[] powers, String[] names0, String[] names1, float matchLen) {
+        int sz = Math.max(MIN_SQUAD, Math.min(MAX_SQUAD, n));
+        float[][] st = new float[sz][];
+        for (int i = 0; i < sz; i++) st[i] = new float[]{5f, 5f, 5f, 5f};
+        Sim s = new Sim(seed, Arena.of(arenaId));
+        s.setupTeam(0, st, new int[]{-1, -1, -1, -1}, new int[]{1, 1, 1, 1, 1, 1}, 6f, true, kit0, boss0);
+        s.setupTeam(1, st, powers == null ? new int[]{-1, -1, -1, -1} : powers, new int[]{1, 1, 1, 1, 1, 1}, 3f, false, kit1, boss1);
+        applyNames(s.t[0].p, names0);
+        applyNames(s.t[1].p, names1);
+        s.matchLen = matchLen > 0 ? matchLen : 90f;
+        s.extraLen = s.matchLen >= 150 ? 45f : 30f;
+        s.netCtrl = true;
+        s.kickoff(0);
+        return s;
     }
 
-    public void unpackState(String payload) {
-        if (payload == null || payload.isEmpty()) return;
-        try {
-            String[] parts = payload.split(";");
-            if (parts.length >= 2) {
-                String[] ballData = parts[1].split(",");
-                if (ballData.length >= 5) {
-                    ball.x = Float.parseFloat(ballData[0]);
-                    ball.y = Float.parseFloat(ballData[1]);
-                    ball.z = Float.parseFloat(ballData[2]);
-                    ball.vx = Float.parseFloat(ballData[3]);
-                    ball.vy = Float.parseFloat(ballData[4]);
-                }
-            }
-        } catch (Exception ignored) {}
+    static void applyNames(Player[] ps, String[] names) {
+        if (names == null) return;
+        for (int i = 0; i < ps.length && i < names.length; i++) {
+            if (names[i] != null && !names[i].isEmpty()) ps[i].name = names[i];
+        }
     }
 
     /** Save commentary. team is the SAVE's team - the side whose keeper made the stop - so the line

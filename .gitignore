@@ -13,3 +13,4 @@ src_v01/
 parts/
 .idea/
 .DS_Store
+server/node_modules/
