@@ -33,6 +33,7 @@ public class OnlineShots {
     Bitmap bmp;
 
     void setup() {
+        GameView.textAudit = true;
         act = Robolectric.buildActivity(MainActivity.class).create().start().resume().visible().get();
         v = act.view;
         assertNotNull(v);
@@ -141,9 +142,31 @@ public class OnlineShots {
                 net.peerReady = st == OnlineSession.READY;
                 frame(2);
                 noOverlap(sz[0] + "x" + sz[1] + " state " + st);
+                noTextOverlap(sz[0] + "x" + sz[1] + " state " + st);
                 bottomRowIsTwo(sz[0] + "x" + sz[1] + " state " + st);
                 pillsAreClean(sz[0] + "x" + sz[1] + " state " + st);
             }
+            // the two stalled states, on every size as well
+            net.host = true;
+            net.state = OnlineSession.READY;
+            net.peerReady = false;
+            net.peerName = "سامي";
+            net.roomCode = "K7M2QX";
+            setReadyAt(net, System.currentTimeMillis() - 6000);
+            frame(2);
+            noTextOverlap(sz[0] + "x" + sz[1] + " host stalled");
+            setReadyAt(net, 0);
+            net.host = false;
+            net.state = OnlineSession.WAITING;
+            net.peerName = "";
+            setJoinedAt(net, System.currentTimeMillis() - 6000);
+            frame(2);
+            noTextOverlap(sz[0] + "x" + sz[1] + " guest, host missing");
+            setJoinedAt(net, 0);
+            net.host = true;
+            net.state = OnlineSession.IDLE;
+            net.roomCode = "";
+
             java.util.List<Board.Row> rows = new java.util.ArrayList<Board.Row>();
             for (int i = 1; i <= 12; i++) { Board.Row r = new Board.Row(); r.rank = i; r.points = 200 - i; r.name = "لاعب " + i; rows.add(r); }
             v.boardRows = rows; v.boardPage = 0; v.boardMe = rows.get(0); v.boardProblem = "";
@@ -161,6 +184,28 @@ public class OnlineShots {
             noOverlap(sz[0] + "x" + sz[1] + " week after the turn");
             v.weekRolled = false;
         }
+    }
+
+    /** No two pieces of text may sit on each other, on any screen size. */
+    void noTextOverlap(String where) {
+        java.util.List<GameView.TextBox> t = v.liveText;
+        for (int i = 0; i < t.size(); i++) {
+            for (int j = i + 1; j < t.size(); j++) {
+                android.graphics.RectF a = t.get(i).r, b = t.get(j).r;
+                if (!android.graphics.RectF.intersects(a, b)) continue;
+                float ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+                float oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+                float tiny = v.S() * 0.002f;
+                assertFalse(where + ": text \"" + t.get(i).s + "\" sits on \"" + t.get(j).s + "\" (" + ox + "x" + oy + ")",
+                        ox > tiny && oy > tiny);
+            }
+        }
+    }
+
+    static void setJoinedAt(OnlineSession s, long v) throws Exception {
+        java.lang.reflect.Field f = OnlineSession.class.getDeclaredField("joinedAt");
+        f.setAccessible(true);
+        f.setLong(s, v);
     }
 
     static void setReadyAt(OnlineSession s, long v) throws Exception {
@@ -194,6 +239,19 @@ public class OnlineShots {
         frame(3);
         shot("online_1_idle");
 
+        // a guest joined a room and its host never showed up
+        net.host = false;
+        net.state = OnlineSession.WAITING;
+        net.roomCode = "K7M2QX";
+        net.peerName = "";
+        setJoinedAt(net, System.currentTimeMillis() - 6000);
+        frame(3);
+        assertTrue("a guest in an empty room is told the host is missing", net.hostMissing());
+        noTextOverlap("guest waiting for a missing host");
+        shot("online_23_guest_host_missing");
+        setJoinedAt(net, 0);
+        net.host = true;
+
         // the guest is in the room but never sent its team: the host is told why, not left waiting
         net.state = OnlineSession.READY;
         net.peerReady = false;
@@ -220,10 +278,14 @@ public class OnlineShots {
         frame(3);
         shot("online_3_waiting_code");
 
+        // the guest has sent its team: this is the state that carries the start button
         net.state = OnlineSession.READY;
         net.peerName = "سامي";
+        net.peerReady = true;
         frame(3);
+        noTextOverlap("ready host with the start button");
         shot("online_4_ready_host");
+        net.peerReady = false;
 
         // the same card once the guest's squad is in: now there is a start button, and the line says so
         net.peerReady = true;
