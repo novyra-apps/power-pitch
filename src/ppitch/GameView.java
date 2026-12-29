@@ -1130,13 +1130,14 @@ public class GameView extends View {
         r.extra = "مباراة أونلاين · ما بتنحسب على المسيرة";
         result = r; screen = S_RESULT;
         sfx.play(r.win ? Sfx.WIN : Sfx.LOSE);
-        if (r.win) confetti(0xFFFFD54F);
+        // no confetti here: on a friendly the card is short and the falling pieces read as debris
+        // across the top of the screen
     }
 
     /** Two buttons on an online result: back to the online screen, or out. */
     void drawResultButtons(Meta.Result r, float cx, float cw, float cy, float ch, float g) {
         float S2 = S();
-        float bh = S2 * 0.090f, bw = (cw - 2 * g - 2 * (S2 * 0.035f)) / 2f, by = cy + ch - S2 * 0.046f - bh;
+        float bh = S2 * 0.090f, bw = (cw - 2 * g - 2 * (S2 * 0.035f)) / 2f, by = cy + S2 * 0.470f;
         float bx = cx + S2 * 0.035f;
         button("مباراة أونلاين جديدة", bx, by, bw, bh, ACCENT, new Runnable() { public void run() { click(new Runnable() { public void run() { isOnlineMatch = false; ctrlTeam = 0; screen = S_ONLINE; } }); } });
         button("القائمة", bx + bw + g, by, bw, bh, PAPER2, new Runnable() { public void run() { click(new Runnable() { public void run() { isOnlineMatch = false; ctrlTeam = 0; screen = S_MENU; } }); } });
@@ -1787,10 +1788,11 @@ public class GameView extends View {
         }
 
         if (pick) {
-            // the same slot carries either the standing hint or whatever just went wrong
-            boolean warn = !onlineNotice.isEmpty() && st == OnlineSession.DEAD && !onlineNotice.equals(o.statusText());
-            line(warn ? onlineNotice : "صاحبك لازم يكون عنده نفس نسخة اللعبة",
-                    W / 2, y + h - S2 * 0.175f, w * 0.84f, S2 * 0.028f, warn ? CANDY : MUTED, Paint.Align.CENTER);
+            // one hint, and it always agrees with the state line above it
+            String hint = st == OnlineSession.DEAD
+                    ? "تأكد من الكود وجرّب مرة تانية، أو أنشئ غرفة جديدة"
+                    : "صاحبك لازم يكون عنده نفس نسخة اللعبة";
+            line(hint, W / 2, y + h - S2 * 0.175f, w * 0.84f, S2 * 0.028f, MUTED, Paint.Align.CENTER);
         }
 
         // the action row sits on the card's bottom edge, so nothing can ever be drawn on top of it
