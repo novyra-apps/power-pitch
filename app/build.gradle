@@ -1,0 +1,80 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.novyra.powerpitch'
+    compileSdk 35
+    buildToolsVersion '35.0.0'
+
+    defaultConfig {
+        applicationId 'com.novyra.powerpitch'
+        minSdk 24
+        targetSdk 34
+        // versionCode and versionName come from AndroidManifest.xml, the same file build.sh reads.
+    }
+
+    // The sources stay exactly where they are: this module only points at them.
+    sourceSets {
+        main {
+            manifest.srcFile '../AndroidManifest.xml'
+            java.srcDirs = ['../src']
+            res.srcDirs = ['../res']
+            assets.srcDirs = ['../assets']
+        }
+        test {
+            java.srcDirs = ['../test']
+        }
+    }
+
+    buildTypes {
+        debug {
+            // debug signing only; the release APK is signed by build.sh with the Novyra keystore
+        }
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    testOptions {
+        unitTests {
+            includeAndroidResources = true
+            returnDefaultValues = true
+        }
+    }
+
+    lint {
+        abortOnError false
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.14.1'
+}
+
+// The engine suites are plain Java programs: they print their own pass/fail counts and exit non-zero on a failure.
+// They reuse the unit-test classpath, so one command (`./gradlew test`) runs everything the game ships with.
+tasks.register('engineTests', JavaExec) {
+    group = 'verification'
+    description = 'Runs the engine suite (ppitch.Tests).'
+    mainClass.set('ppitch.Tests')
+    doFirst { classpath = tasks.named('testDebugUnitTest').get().classpath }
+}
+
+tasks.register('leagueTests', JavaExec) {
+    group = 'verification'
+    description = 'Runs the league suite (ppitch.LeagueTest).'
+    mainClass.set('ppitch.LeagueTest')
+    doFirst { classpath = tasks.named('testDebugUnitTest').get().classpath }
+}
+
+tasks.matching { it.name == 'test' }.configureEach {
+    dependsOn 'engineTests', 'leagueTests'
+}
