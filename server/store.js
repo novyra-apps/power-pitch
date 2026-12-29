@@ -150,6 +150,9 @@ function closeTiers(players, matches, weekStart) {
   for (let tier = 0; tier < TIERS; tier++) {
     // a player who did not play this week neither climbs nor falls
     const list = week.tiers[tier].filter((r) => r.played > 0);
+    // a tier too small to split cleanly moves nobody: with fifteen players the top ten and
+    // the bottom ten would be the same people, and a coin toss is not a rule
+    if (list.length < PROMOTE + DEMOTE) continue;
     if (tier < TIERS - 1) {
       for (const r of list.slice(0, PROMOTE)) {
         if (done.has(r.device_id)) continue;
@@ -201,16 +204,26 @@ function pgStore(connectionString) {
     async league(deviceId, nowMs) {
       const start = weekStartOf(nowMs || Date.now());
       const end = start + WEEK_MS;
+      // two indexed scans and one aggregate: the OR join could not use an index, and a tier
+      // with five hundred players made it read every match twice
       const q = await pool.query(
-        `select p.device_id, p.name, p.tier,
-                coalesce(sum(case when m.host_device = p.device_id then m.points_host else m.points_guest end), 0)::int as points,
-                count(m.id)::int as played,
-                count(case when (m.host_device = p.device_id and m.goals_host > m.goals_guest)
-                            or (m.guest_device = p.device_id and m.goals_guest > m.goals_host) then 1 end)::int as wins
-         from player p
-         left join match m on (m.host_device = p.device_id or m.guest_device = p.device_id)
-                          and m.created_at >= to_timestamp($1 / 1000.0) and m.created_at < to_timestamp($2 / 1000.0)
-         group by p.device_id, p.name, p.tier`,
+        `with side as (
+           select host_device as device_id, points_host as pts,
+                  case when goals_host > goals_guest then 1 else 0 end as win
+           from match where created_at >= to_timestamp($1 / 1000.0) and created_at < to_timestamp($2 / 1000.0)
+           union all
+           select guest_device as device_id, points_guest as pts,
+                  case when goals_guest > goals_host then 1 else 0 end as win
+           from match where created_at >= to_timestamp($1 / 1000.0) and created_at < to_timestamp($2 / 1000.0)
+         ), agg as (
+           select device_id, sum(pts)::int as points, count(*)::int as played, sum(win)::int as wins
+           from side group by device_id
+         )
+         select p.device_id, p.name, p.tier,
+                coalesce(a.points, 0) as points,
+                coalesce(a.played, 0) as played,
+                coalesce(a.wins, 0) as wins
+         from player p left join agg a on a.device_id = p.device_id`,
         [start, end]
       );
       const tiers = [[], [], []];
@@ -243,8 +256,10 @@ function pgStore(connectionString) {
         const moved = [];
         const done = new Set();
         for (let tier = 0; tier < TIERS; tier++) {
-          // a player who did not play this week neither climbs nor falls
+          // a player who did not play this week neither climbs nor falls, and a tier too small
+          // to split cleanly moves nobody
           const list = (week.tiers[tier] || []).filter((r) => r.played > 0);
+          if (list.length < PROMOTE + DEMOTE) continue;
           if (tier < TIERS - 1) {
             for (const r of list.slice(0, PROMOTE)) {
               if (done.has(r.device_id)) continue;

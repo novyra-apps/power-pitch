@@ -34,3 +34,7 @@ create table if not exists league_week (
   week_start date primary key,               -- one row per closed week: a week is never closed twice
   closed_at  timestamptz not null default now()
 );
+
+-- the weekly table reads each side of a match by its own device id
+create index if not exists match_host_idx  on match (host_device, created_at);
+create index if not exists match_guest_idx on match (guest_device, created_at);
