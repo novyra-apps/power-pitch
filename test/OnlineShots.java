@@ -140,5 +140,32 @@ public class OnlineShots {
         assertNotNull("the result screen has a result to draw", v.result);
         assertTrue("an online win is a win", v.result.win);
         assertNotNull("the result says it is online", v.result.extra);
+
+        // the online table, in the three states it can be in
+        v.screen = GameView.S_BOARD;
+        v.boardRows = null; v.boardMe = null; v.boardProblem = "";
+        frame(2);
+        shot("online_11_board_loading");
+
+        java.util.List<Board.Row> rows = new java.util.ArrayList<Board.Row>();
+        for (int i = 1; i <= 12; i++) {
+            Board.Row r = new Board.Row();
+            r.rank = i; r.points = 240 - i * 7; r.wins = 8 - i / 3; r.name = "لاعب " + i;
+            rows.add(r);
+        }
+        v.boardRows = rows;
+        Board.Row meRow = new Board.Row();
+        meRow.rank = 37; meRow.points = 55; meRow.wins = 2;
+        v.boardMe = meRow;
+        frame(2);
+        shot("online_12_board");
+
+        v.boardRows = new java.util.ArrayList<Board.Row>(); v.boardMe = null;
+        frame(2);
+        shot("online_13_board_empty");
+
+        v.boardRows = null; v.boardProblem = "ما وصلنا للخادم — جرّب مرة تانية بعد شوي";
+        frame(2);
+        shot("online_14_board_error");
     }
 }

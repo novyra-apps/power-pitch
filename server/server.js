@@ -154,12 +154,16 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (req.url === '/leaderboard' || req.url.startsWith('/leaderboard?')) {
-    const n = Number((req.url.split('?')[1] || '').replace(/[^0-9]/g, '')) || 50;
-    store.top(n).then((rows) => {
+    const q = (req.url.split('?')[1] || '');
+    const n = Number((q.match(/(^|&)(\d+)/) || [])[2]) || 50;
+    const device = cleanDevice((q.match(/device=([A-Za-z0-9_-]+)/) || [])[1]);
+    const shape = (p) => ({ name: p.name || '', points: p.points, wins: p.wins, losses: p.losses, draws: p.draws, played: p.played });
+    Promise.all([store.top(n), device ? store.rankOf(device) : Promise.resolve(null)]).then(([rows, me]) => {
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ players: rows.map((p, i) => ({
-        rank: i + 1, name: p.name || '', points: p.points, wins: p.wins, losses: p.losses, draws: p.draws, played: p.played,
-      })) }));
+      res.end(JSON.stringify({
+        players: rows.map((p, i) => ({ rank: i + 1, ...shape(p) })),
+        me: me ? { rank: Number(me.rank), ...shape(me) } : null,
+      }));
     }).catch((e) => {
       res.writeHead(500, { 'content-type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ error: 'store', m: e.message }));
