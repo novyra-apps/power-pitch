@@ -131,8 +131,9 @@ public class OnlineShots {
         frame(6);
         shot("online_9_match_host");
 
-        // the online result screen
+        // the online result screen, with what the relay paid for the match
         h.t[0].goals = 2; h.t[1].goals = 1; h.over = true;
+        net.pointsKnown = true; net.pointsDelta = 25; net.pointsTotal = 125;
         frame(4);
         shot("online_10_result");
         assertEquals("an online match ends on the result screen", GameView.S_RESULT, v.screen);
