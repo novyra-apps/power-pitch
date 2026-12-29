@@ -295,7 +295,9 @@ wss.on('connection', (ws) => {
  */
 async function closeFinishedWeek() {
   try {
-    const moved = await store.closeWeek(Date.now());
+    // the week that just ended, never the one being played: closing early would promote
+    // players on half a week's results and mark a week closed that still has days to run
+    const moved = await store.closeWeek(Date.now() - 7 * 24 * 60 * 60 * 1000);
     if (moved) console.log(`[league] closed the week of ${new Date(moved.weekStart).toISOString().slice(0, 10)}: ${moved.moved.length} players moved`);
   } catch (e) {
     console.log('[league] could not close the week:', e.message);
