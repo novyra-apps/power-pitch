@@ -1919,6 +1919,12 @@ public class GameView extends View {
             line(tag, cx + cw / 2, cy + S2 * 0.338f, cw * 0.86f, S2 * 0.030f, TEAL, Paint.Align.CENTER);
             float yy0 = cy + S2 * 0.392f;
             if (r.extra != null) { line(r.extra, cx + cw / 2, yy0, cw * 0.84f, S2 * 0.026f, MUTED, Paint.Align.CENTER); }
+            // what the match was worth: the relay pays both phones the same, or nothing at all
+            if (net != null && (net.pointsKnown || !net.pointsNote.isEmpty())) {
+                String pt = net.pointsText();
+                int col = net.pointsKnown ? (net.pointsDelta > 0 ? TEAL : net.pointsDelta < 0 ? CANDY : MUTED) : MUTED;
+                line("النقاط " + pt, cx + cw / 2, yy0 + S2 * 0.048f, cw * 0.84f, S2 * 0.030f, col, Paint.Align.CENTER);
+            }
             drawResultButtons(r, cx, cw, cy, ch, g);
             return;
         }

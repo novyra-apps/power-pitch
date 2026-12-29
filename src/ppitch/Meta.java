@@ -165,6 +165,23 @@ public class Meta {
     public void setAutoTarget(int r) { kv.put("fpsAuto", r >= 120 ? 120 : 60); kv.commit(); }
     public int frameTarget() { int m = frameMode(); return m == 0 ? 120 : m == 1 ? 60 : autoTarget(); }
     public boolean fpsOn() { return kv.get("fps", 0) == 1; }   // off by default: on from Settings only
+
+    /**
+     * This phone's own id: made once, and it never leaves the phone except as the key its
+     * points are kept under. No email, no account, nothing to remember.
+     */
+    public String deviceId() {
+        String d = kv.getStr("device", "");
+        if (d == null || d.length() < 16) {
+            Random r = new Random();
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < 24; i++) sb.append("0123456789abcdef".charAt(r.nextInt(16)));
+            d = sb.toString();
+            kv.putStr("device", d);
+            kv.commit();
+        }
+        return d;
+    }
     public void toggleFps() { toggle("fps", 1); }
     public void setSound(boolean on) { kv.put("music", on ? 1 : 0); kv.put("sfx", on ? 1 : 0); kv.commit(); }
     public void setVib(boolean on) { kv.put("vib", on ? 1 : 0); kv.commit(); }

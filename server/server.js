@@ -21,6 +21,7 @@
 const http = require('http');
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
+const { makeStore } = require('./store.js');
 
 const PORT = Number(process.env.PORT || 8080);
 const ROOM_TTL_MS = 5 * 60 * 1000;      // an idle room is forgotten after 5 minutes
@@ -31,6 +32,10 @@ const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no O/0/I/1: read over th
 
 /** @type {Map<string, Room>} */
 const rooms = new Map();
+
+// points live in Postgres when DATABASE_URL is set, in memory otherwise
+const store = makeStore(process.env);
+console.log('[relay] points store:', store.kind);
 
 function makeCode() {
   for (;;) {
@@ -89,8 +94,9 @@ function dropSeat(room, role, why) {
   console.log(`[${room.code}] ${role} left (${why})`);
 }
 
-function attach(ws, room, role, name, tok, isNew) {
-  const seat = { ws, role, name: name || role, token: tok, joinedAt: Date.now(), goneAt: 0, count: 0, window: 0, msgs: 0 };
+function attach(ws, room, role, name, tok, isNew, device) {
+  const seat = { ws, role, name: name || role, token: tok, device: device || '', result: null, paid: false,
+    joinedAt: Date.now(), goneAt: 0, count: 0, window: 0, msgs: 0 };
   room.setSeat(role, seat);
   room.lastActive = Date.now();
   ws.room = room;
@@ -102,10 +108,62 @@ function attach(ws, room, role, name, tok, isNew) {
   console.log(`[${room.code}] ${role} ${isNew ? 'joined' : 'rejoined'} as "${seat.name}"`);
 }
 
+function cleanDevice(v) {
+  if (typeof v !== 'string') return '';
+  const d = v.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
+  return d.length >= 8 ? d : '';
+}
+
+/**
+ * Both phones report the score of the same match. Points are written only when the two
+ * reports agree, and only once per room, so a reconnect cannot pay twice and one phone
+ * cannot decide the result alone.
+ */
+async function settle(room) {
+  const h = room.host, g = room.guest;
+  if (!h || !g || !h.result || !g.result || h.paid || g.paid) return;
+  if (!h.device || !g.device) { console.log(`[${room.code}] result without a device id, not counted`); return; }
+  const same = h.result.g0 === g.result.g0 && h.result.g1 === g.result.g1;
+  if (!same) {
+    console.log(`[${room.code}] the two phones disagree (${h.result.g0}-${h.result.g1} vs ${g.result.g0}-${g.result.g1}), not counted`);
+    send(h.ws, { t: 'points', ok: false, m: 'mismatch' });
+    send(g.ws, { t: 'points', ok: false, m: 'mismatch' });
+    return;
+  }
+  h.paid = true; g.paid = true;
+  try {
+    const paid = await store.recordMatch(room.code,
+      { id: h.device, name: h.name }, { id: g.device, name: g.name },
+      h.result.g0, h.result.g1);
+    if (!paid) return;
+    console.log(`[${room.code}] ${h.result.g0}-${h.result.g1} counted: host ${paid.host.delta} (${paid.host.total}), guest ${paid.guest.delta} (${paid.guest.total})`);
+    send(h.ws, { t: 'points', ok: true, delta: paid.host.delta, total: paid.host.total });
+    send(g.ws, { t: 'points', ok: true, delta: paid.guest.delta, total: paid.guest.total });
+  } catch (e) {
+    console.log(`[${room.code}] could not store the result:`, e.message);
+    h.paid = false; g.paid = false;
+    send(h.ws, { t: 'points', ok: false, m: 'store' });
+    send(g.ws, { t: 'points', ok: false, m: 'store' });
+  }
+}
+
 const server = http.createServer((req, res) => {
   if (req.url === '/health' || req.url === '/') {
     res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' });
     res.end(`power-pitch relay ok · rooms: ${rooms.size} · uptime: ${Math.round(process.uptime())}s\n`);
+    return;
+  }
+  if (req.url === '/leaderboard' || req.url.startsWith('/leaderboard?')) {
+    const n = Number((req.url.split('?')[1] || '').replace(/[^0-9]/g, '')) || 50;
+    store.top(n).then((rows) => {
+      res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ players: rows.map((p, i) => ({
+        rank: i + 1, name: p.name || '', points: p.points, wins: p.wins, losses: p.losses, draws: p.draws, played: p.played,
+      })) }));
+    }).catch((e) => {
+      res.writeHead(500, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: 'store', m: e.message }));
+    });
     return;
   }
   res.writeHead(404, { 'content-type': 'text/plain' });
@@ -134,6 +192,7 @@ wss.on('connection', (ws) => {
       if (!role) { send(ws, { t: 'err', m: 'bad role' }); return; }
       if (ws.room) { send(ws, { t: 'err', m: 'already in a room' }); return; }
       const name = typeof m.name === 'string' ? m.name.slice(0, 24) : role;
+      const device = cleanDevice(m.device);
 
       if (role === 'host') {
         // a host with a known code+token is reconnecting; otherwise open a fresh room
@@ -142,11 +201,11 @@ wss.on('connection', (ws) => {
           const r = rooms.get(m.room.toUpperCase());
           if (r && r.host && r.host.token === m.token && !r.host.ws && now - r.host.goneAt < RECONNECT_MS) room = r;
         }
-        if (room) { attach(ws, room, 'host', name, m.token, false); return; }
+        if (room) { attach(ws, room, 'host', name, m.token, false, device); return; }
         const code = makeCode();
         const r = new Room(code);
         rooms.set(code, r);
-        attach(ws, r, 'host', name, token(), true);
+        attach(ws, r, 'host', name, token(), true, device);
         return;
       }
 
@@ -156,11 +215,11 @@ wss.on('connection', (ws) => {
       const r = rooms.get(code);
       if (!r) { send(ws, { t: 'err', m: 'room not found' }); return; }
       if (r.guest && r.guest.token === m.token && !r.guest.ws && now - r.guest.goneAt < RECONNECT_MS) {
-        attach(ws, r, 'guest', name, m.token, false);
+        attach(ws, r, 'guest', name, m.token, false, device);
         return;
       }
       if (r.guest && r.guest.ws) { send(ws, { t: 'err', m: 'room full' }); return; }
-      attach(ws, r, 'guest', name, token(), true);
+      attach(ws, r, 'guest', name, token(), true, device);
       return;
     }
 
@@ -172,6 +231,21 @@ wss.on('connection', (ws) => {
       if (!peer || !peer.ws) { send(ws, { t: 'peer', state: 'left' }); return; }
       room.lastActive = Date.now();
       send(peer.ws, { t: 'msg', d: m.d });
+      return;
+    }
+
+    if (m.t === 'result') {
+      const room = ws.room;
+      if (!room) { send(ws, { t: 'err', m: 'join first' }); return; }
+      const g0 = Number(m.g0), g1 = Number(m.g1);
+      if (!Number.isInteger(g0) || !Number.isInteger(g1) || g0 < 0 || g1 < 0 || g0 > 99 || g1 > 99) {
+        send(ws, { t: 'err', m: 'bad result' });
+        return;
+      }
+      const seat = seatOf(room, ws.role);
+      if (!seat) return;
+      seat.result = { g0, g1 };
+      settle(room);
       return;
     }
 

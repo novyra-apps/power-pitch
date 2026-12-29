@@ -107,6 +107,22 @@ public final class OnlineSession {
     public boolean isGuest() { return !host; }
     public boolean verified() { return mismatchRun == 0 && state != VOID; }
 
+    /** What the relay paid for the match: the delta and the new total, once both phones agreed. */
+    public boolean pointsKnown;
+    public int pointsDelta, pointsTotal = -1;
+    public String pointsNote = "";
+
+    public String pointsText() {
+        if (!pointsKnown) return pointsNote;
+        return (pointsDelta >= 0 ? "+" + pointsDelta : String.valueOf(pointsDelta)) + " · المجموع " + pointsTotal;
+    }
+
+    /** Both phones tell the relay the same score; the relay pays only when the two agree. */
+    private void sendResult(int g0, int g1) {
+        if (!(link instanceof RelayLink)) return;
+        try { ((RelayLink) link).control("{\"t\":\"result\",\"g0\":" + g0 + ",\"g1\":" + g1 + "}"); } catch (Exception ignored) { }
+    }
+
     // ---------------- starting ----------------
 
     public void host(String serverUrl, String name) {
@@ -116,6 +132,7 @@ public final class OnlineSession {
         url = serverUrl;
         state = CONNECTING;
         link = new RelayLink(url, null, true, myName);
+        if (meta != null) ((RelayLink) link).setDevice(meta.deviceId());
         openLink();
         notifyState();
     }
@@ -128,6 +145,7 @@ public final class OnlineSession {
         url = serverUrl;
         state = CONNECTING;
         link = new RelayLink(url, roomCode, false, myName);
+        if (meta != null) ((RelayLink) link).setDevice(meta.deviceId());
         openLink();
         notifyState();
     }
@@ -298,6 +316,7 @@ public final class OnlineSession {
 
             if (sim.over) {
                 flushAck();
+                sendResult(sim.t[0].goals, sim.t[1].goals);
                 send("END " + sim.t[0].goals + " " + sim.t[1].goals + " " + sim.hash());
                 state = OVER;
                 notifyState();
@@ -571,6 +590,20 @@ public final class OnlineSession {
             if (f.length >= 4) peerAct.put(parseInt(f[1]), new int[]{parseInt(f[2]), parseInt(f[3])});
             return;
         }
+        if (line.startsWith("#PTS ")) {
+            String[] f = line.split(" ");
+            if (f.length >= 2 && "1".equals(f[1])) {
+                pointsKnown = true;
+                pointsDelta = f.length > 2 ? parseInt(f[2]) : 0;
+                pointsTotal = f.length > 3 ? parseInt(f[3]) : -1;
+            } else {
+                pointsKnown = false;
+                pointsNote = "ما انحسبت النقاط";
+            }
+            notifyState();
+            return;
+        }
+
         if (line.startsWith("A ")) {
             if (host) return;
             String[] f = line.split(" ");
@@ -619,6 +652,7 @@ public final class OnlineSession {
             int g0 = f.length > 2 ? parseInt(f[1]) : 0;
             int g1 = f.length > 2 ? parseInt(f[2]) : 0;
             if (sim != null) { sim.t[0].goals = g0; sim.t[1].goals = g1; sim.over = true; }
+            sendResult(g0, g1);
             state = OVER;
             notifyState();
             if (ui != null) ui.onMatchEnd(g0, g1);

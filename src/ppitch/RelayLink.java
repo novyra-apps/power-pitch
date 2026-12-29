@@ -49,12 +49,20 @@ public final class RelayLink implements NetLink {
     private String rejoinRoom;
     private String rejoinToken;
 
+    private String device = "";
+
     public RelayLink(String url, String room, boolean host, String name) {
         this.url = url;
         this.room = room;
         this.host = host;
         this.name = name == null ? "" : name;
     }
+
+    /** The phone's own id, sent once at the door: points are kept per phone, not per name. */
+    public void setDevice(String d) { this.device = d == null ? "" : d; }
+
+    /** A message of our own to the relay (not to the other phone): a result, a heartbeat. */
+    public void control(String json) { sendJson(json); }
 
     /** A reconnecting link: same seat, same room, same token. */
     public void setResume(String room, String token) {
@@ -159,6 +167,7 @@ public final class RelayLink implements NetLink {
         if (r != null && !r.isEmpty()) sb.append(",\"room\":").append(quote(r));
         sb.append(",\"role\":").append(quote(host ? "host" : "guest"));
         sb.append(",\"name\":").append(quote(name));
+        if (!device.isEmpty()) sb.append(",\"device\":").append(quote(device));
         if (rejoinToken != null) sb.append(",\"token\":").append(quote(rejoinToken));
         sb.append('}');
         return sb.toString();
@@ -244,6 +253,12 @@ public final class RelayLink implements NetLink {
             String len = field(json, "len");
             String arena = field(json, "arena");
             if (listener != null && seed != null) listener.onMessage("#CFG " + seed + " " + len + " " + arena);
+        } else if ("points".equals(t)) {
+            // the relay counted the match: this is what the phone earned, and its new total
+            String ok = field(json, "ok");
+            String delta = field(json, "delta");
+            String total = field(json, "total");
+            if (listener != null) listener.onMessage("#PTS " + ("true".equals(ok) ? "1" : "0") + " " + delta + " " + total);
         } else if ("peer".equals(t)) {
             String st = field(json, "state");
             if (listener != null) listener.onMessage("#PEER " + (st == null ? "left" : st));
