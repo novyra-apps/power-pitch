@@ -12,7 +12,11 @@ import java.util.List;
 import java.util.Random;
 
 public class GameView extends View {
-    static final int S_MENU = 0, S_LADDER = 1, S_SQUAD = 2, S_MISSIONS = 3, S_SETTINGS = 4, S_MATCH = 5, S_RESULT = 6, S_CHALS = 7, S_TUT = 8, S_CUP = 9, S_LEAGUE = 10, S_STATS = 11, S_WELCOME = 12, S_PRE = 13, S_AD = 14, S_ONLINE = 18, S_BOARD = 19;
+    static final int S_MENU = 0, S_LADDER = 1, S_SQUAD = 2, S_MISSIONS = 3, S_SETTINGS = 4, S_MATCH = 5, S_RESULT = 6, S_CHALS = 7, S_TUT = 8, S_CUP = 9, S_LEAGUE = 10, S_STATS = 11, S_WELCOME = 12, S_PRE = 13, S_AD = 14, S_ONLINE = 18, S_BOARD = 19, S_WEEK = 20;
+
+    // the weekly league: null means the request is still out
+    League.Week week;
+    int weekPage;
 
     // the online table: null rows means the request is still out
     java.util.List<Board.Row> boardRows;
@@ -266,7 +270,7 @@ public class GameView extends View {
             case S_MENU: drawMenu(); break; case S_LADDER: drawLadder(); break; case S_SQUAD: drawSquad(); break;
             case S_MISSIONS: drawMissions(); break; case S_SETTINGS: drawSettings(); break; case S_CHALS: drawChals(); break;
             case S_TUT: drawTutScreen(); break; case S_CUP: drawCup(); break;
-            case S_LEAGUE: drawLeague(); break; case S_STATS: drawStats(); break; case S_BOARD: drawBoard(); break; case S_WELCOME: drawWelcome(); break; case S_ONLINE: if (net != null) net.tick(dt); if (screen == S_ONLINE) drawOnlineLobby(); break;
+            case S_LEAGUE: drawLeague(); break; case S_WEEK: drawWeek(); break; case S_STATS: drawStats(); break; case S_BOARD: drawBoard(); break; case S_WELCOME: drawWelcome(); break; case S_ONLINE: if (net != null) net.tick(dt); if (screen == S_ONLINE) drawOnlineLobby(); break;
             case S_MATCH: updateMatch(dt); drawMatch(); break; case S_RESULT: drawResult(); break; case S_PRE: drawPre(); break; case S_AD: adTick(dt); drawAd(); break;
         }
         if (toastT > 0) { float sz = fit(toast, W * 0.6f, S() * 0.075f); tp.setTextSize(sz); float tw = tp.measureText(toast) + 40; panel(W / 2 - tw / 2, H * 0.80f, tw, sz * 1.9f, 0xF2F1EADA); text(toast, W / 2, H * 0.80f + sz * 1.35f, sz, TEXT, Paint.Align.CENTER); }
@@ -1186,6 +1190,107 @@ public class GameView extends View {
         // across the top of the screen
     }
 
+    void openWeek() {
+        screen = S_WEEK;
+        week = null; weekPage = 0;
+        League.fetch(League.urlFor(NetConfig.server(meta), meta.deviceId()), new League.Cb() {
+            public void onWeek(League.Week w) { week = w; postInvalidate(); }
+        });
+    }
+
+    /** "3 days 5 hours" from a count of seconds, in the app's own voice. */
+    static String timeLeft(long secs) {
+        long d = secs / 86400, h = (secs % 86400) / 3600, m = (secs % 3600) / 60;
+        if (d > 0) return arabicCount(d, "يوم", "يومين", "أيام") + " و" + arabicCount(h, "ساعة", "ساعتين", "ساعات");
+        if (h > 0) return arabicCount(h, "ساعة", "ساعتين", "ساعات") + " و" + arabicCount(m, "دقيقة", "دقيقتين", "دقايق");
+        return arabicCount(Math.max(1, m), "دقيقة", "دقيقتين", "دقايق");
+    }
+
+    /** Arabic counts: 1, 2, then the plural for three to ten, and the singular again above that. */
+    static String arabicCount(long n, String one, String two, String many) {
+        if (n == 1) return one;
+        if (n == 2) return two;
+        if (n >= 3 && n <= 10) return n + " " + many;
+        return n + " " + one;
+    }
+
+    void drawWeek() {
+        bg();
+        header("الدوري الأسبوعي", new Runnable() { public void run() { click(new Runnable() { public void run() { screen = S_ONLINE; } }); } });
+        float S2 = S(), M = S2 * 0.06f, w = W - 2 * M, y = S2 * 0.185f;
+
+        if (week != null && !week.problem.isEmpty()) {
+            card(M, y, w, S2 * 0.30f, CARD);
+            line(week.problem, W / 2, y + S2 * 0.115f, w * 0.88f, S2 * 0.030f, CANDY, Paint.Align.CENTER);
+            line("إذا كان الخادم نايم، أول محاولة بتصحّيه وبتاخد 20–40 ثانية", W / 2, y + S2 * 0.175f, w * 0.88f, S2 * 0.024f, MUTED, Paint.Align.CENTER);
+            button("جرّب مرة تانية", W / 2 - w * 0.30f, y + S2 * 0.215f, w * 0.60f, S2 * 0.075f, ACCENT, new Runnable() {
+                public void run() { click(new Runnable() { public void run() { openWeek(); } }); }
+            });
+            return;
+        }
+        if (week == null) {
+            card(M, y, w, S2 * 0.22f, CARD);
+            line("عم نجيب جدول الأسبوع...", W / 2, y + S2 * 0.100f, w * 0.8f, S2 * 0.034f, MUTED, Paint.Align.CENTER);
+            line("إذا الخادم نايم بياخد 20–40 ثانية ليصحى", W / 2, y + S2 * 0.160f, w * 0.8f, S2 * 0.024f, MUTED, Paint.Align.CENTER);
+            return;
+        }
+
+        int myTier = week.me != null ? Math.max(0, Math.min(League.TIER_NAMES.length - 1, week.me.tier)) : 0;
+        card(M, y, w, S2 * 0.105f, CARD);
+        line("مستواك: " + League.TIER_NAMES[myTier], W / 2 + S2 * 0.10f, y + S2 * 0.058f, w * 0.44f, S2 * 0.032f, TEAL, Paint.Align.CENTER);
+        line("باقي " + timeLeft(week.endsInSeconds), W / 2 - S2 * 0.16f, y + S2 * 0.058f, w * 0.44f, S2 * 0.030f, MUTED, Paint.Align.CENTER);
+
+        java.util.List<League.Row> mine = new java.util.ArrayList<League.Row>();
+        for (League.Row r : week.players) if (r.tier == myTier) mine.add(r);
+        if (mine.isEmpty()) {
+            card(M, y + S2 * 0.125f, w, S2 * 0.20f, CARD);
+            line("جدول مستواك فاضي لسا", W / 2, y + S2 * 0.200f, w * 0.86f, S2 * 0.032f, TEXT, Paint.Align.CENTER);
+            line("العب مباراة أونلاين وبتنحسب هالأسبوع", W / 2, y + S2 * 0.260f, w * 0.86f, S2 * 0.026f, MUTED, Paint.Align.CENTER);
+            return;
+        }
+
+        final int per = 8;
+        int pages = Math.max(1, (mine.size() + per - 1) / per);
+        if (weekPage >= pages) weekPage = pages - 1;
+        int from = weekPage * per, to = Math.min(mine.size(), from + per);
+        float rh = S2 * 0.050f, chh = rh * (to - from) + S2 * 0.026f, ty = y + S2 * 0.125f;
+        card(M, ty, w, chh, CARD);
+        for (int i = from; i < to; i++) {
+            League.Row r = mine.get(i);
+            float ry = ty + S2 * 0.013f + (i - from) * rh;
+            boolean up = myTier < League.TIER_NAMES.length - 1 && r.rank <= 10;
+            boolean down = myTier > 0 && r.rank > mine.size() - 10;
+            if (up) { p.setColor(0x2234C759); c.drawRect(M + S2 * 0.012f, ry, M + w - S2 * 0.012f, ry + rh, p); }
+            else if (down) { p.setColor(0x22E91E63); c.drawRect(M + S2 * 0.012f, ry, M + w - S2 * 0.012f, ry + rh, p); }
+            num(String.valueOf(r.rank), M + w - S2 * 0.030f, ry + rh * 0.72f, rh * 0.50f, r.rank <= 3 ? GOLD : MUTED, Paint.Align.RIGHT);
+            head("\u200F" + (r.name.isEmpty() ? "لاعب" : r.name), W / 2 + S2 * 0.02f, ry + rh * 0.70f, w * 0.40f, rh * 0.42f, TEXT, Paint.Align.CENTER);
+            num(String.valueOf(r.points), M + S2 * 0.030f, ry + rh * 0.72f, rh * 0.50f, TEAL, Paint.Align.LEFT);
+            if (up) line("↑", M + S2 * 0.098f, ry + rh * 0.70f, S2 * 0.05f, rh * 0.42f, 0xFF2E7D32, Paint.Align.LEFT);
+            else if (down) line("↓", M + S2 * 0.098f, ry + rh * 0.70f, S2 * 0.05f, rh * 0.42f, CANDY, Paint.Align.LEFT);
+        }
+
+        float by = ty + chh + S2 * 0.018f;
+        card(M, by, w, S2 * 0.085f, 0xFFFFF1CE);
+        String mineText = week.me == null
+                ? "ما لسا محسوب بهالأسبوع — العب مباراة أونلاين"
+                : "مركزك " + week.me.rank + " · " + week.me.points + " نقطة"
+                  + (week.meInPromotion ? " · منطقة الترقية ↑" : week.meInRelegation ? " · منطقة التنزيل ↓" : "");
+        line(mineText, W / 2, by + S2 * 0.055f, w * 0.92f, S2 * 0.027f, INK, Paint.Align.CENTER);
+
+        if (pages > 1) {
+            float pw = w * 0.20f, ph = S2 * 0.070f, py = by + S2 * 0.100f;
+            if (weekPage < pages - 1) button("التالي", M + w - pw, py, pw, ph, CARD2, new Runnable() {
+                public void run() { click(new Runnable() { public void run() { if (weekPage < pages - 1) weekPage++; } }); }
+            });
+            if (weekPage > 0) button("السابق", M, py, pw, ph, CARD2, new Runnable() {
+                public void run() { click(new Runnable() { public void run() { if (weekPage > 0) weekPage--; } }); }
+            });
+            float pillW = pw * 0.85f, pillH = ph * 0.78f;
+            sticker(W / 2 - pillW / 2, py + (ph - pillH) / 2, pillW, pillH, PAPER, pillH * 0.5f);
+            line((weekPage + 1) + " / " + pages, W / 2, py + ph * 0.64f, pillW * 0.9f, S2 * 0.028f, INK, Paint.Align.CENTER);
+        }
+    }
+
     void openBoard() {
         boardAsked = true;
         screen = S_BOARD;
@@ -1977,7 +2082,7 @@ public class GameView extends View {
         float gearW = S2 * 0.062f, gearGap = S2 * 0.014f;
         float rowX = M + gearW + gearGap;
         float rowW = Math.max(S2 * 0.20f, W - rowX - M);
-        float boardW = rowW * 0.55f;
+        float boardW = rowW * 0.34f, leagueW = rowW * 0.30f;
         button("⚙", M, by2 + (bh2 - gearW) / 2f, gearW, gearW, CARD2, new Runnable() {
             public void run() { click(new Runnable() { public void run() {
                 if (getContext() instanceof MainActivity) ((MainActivity) getContext()).promptServerUrl(GameView.this);
@@ -1985,6 +2090,9 @@ public class GameView extends View {
         });
         button("لوحة الصدارة", rowX, by2, boardW, bh2, CARD2, new Runnable() {
             public void run() { click(new Runnable() { public void run() { openBoard(); } }); }
+        });
+        button("الدوري", rowX + boardW + rowW * 0.06f, by2, leagueW, bh2, ACCENT, new Runnable() {
+            public void run() { click(new Runnable() { public void run() { openWeek(); } }); }
         });
     }
 
