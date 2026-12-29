@@ -38,7 +38,16 @@ echo "build-tools: $BT"
 rm -rf out/apk && mkdir -p out/apk/classes out/apk/res
 "$BT/aapt2" compile --dir res -o out/apk/res.zip
 "$BT/aapt2" link -o out/apk/base.apk -I "$AJ" --manifest AndroidManifest.xml -A assets out/apk/res.zip --java out/apk/gen --min-sdk-version 24 --target-sdk-version 34
-javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$AJ" -d out/apk/classes src/ppitch/*.java 2>&1 | grep -v -e '^Note' -e 'warning' || true
+# A compile error must stop the build: shipping the previous classes.dex from a stale
+# out/apk tree would hide it. Only warnings and the bootclasspath note are filtered.
+javac_log=$(mktemp)
+if ! javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$AJ" -d out/apk/classes src/ppitch/*.java > "$javac_log" 2>&1; then
+  grep -v -e '^Note' -e 'warning' "$javac_log" >&2 || true
+  rm -f "$javac_log"
+  echo "error: the game did not compile" >&2
+  exit 1
+fi
+rm -f "$javac_log"
 "$BT/d8" --release --lib "$AJ" --min-api 24 --output out/apk out/apk/classes/ppitch/*.class
 (cd out/apk && cp base.apk unsigned.apk && zip -q -j unsigned.apk classes.dex)
 "$BT/zipalign" -f 4 out/apk/unsigned.apk out/apk/aligned.apk

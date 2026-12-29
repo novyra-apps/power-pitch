@@ -13,7 +13,7 @@ D8_JAR = os.path.join(BT, "lib", "d8.jar")
 ZIPALIGN = os.path.join(BT, "zipalign.exe")
 APKSIGNER = os.path.join(BT, "apksigner.bat") if os.path.exists(os.path.join(BT, "apksigner.bat")) else os.path.join(BT, "apksigner")
 ADB = os.path.join(SDK, "platform-tools", "adb.exe")
-SERIAL = "adb-R5CYA1FALYF-HsgRAI._adb-tls-connect._tcp"
+SERIAL = os.environ.get("PP_SERIAL", "")  # optional: set it when more than one device is attached
 
 print("=== Cleaning out/apk ===")
 if os.path.exists("out/apk"):
@@ -63,23 +63,20 @@ if os.path.exists(aligned_apk):
     os.remove(aligned_apk)
 subprocess.run([ZIPALIGN, "-f", "4", unsigned_apk, aligned_apk], check=True)
 
-keystore = "release.keystore"
+keystore = os.environ.get("PP_KEYSTORE", "release.keystore")
+passwd = os.environ.get("PP_KEYSTORE_PASS")
+if not passwd:
+    raise SystemExit("set PP_KEYSTORE_PASS before building: the signing password is never stored in the repository")
 if not os.path.exists(keystore):
-    print("=== Generating release keystore ===")
-    subprocess.run([
-        "keytool", "-genkeypair", "-keystore", keystore,
-        "-storepass", "novyragames", "-keypass", "novyragames",
-        "-alias", "pp", "-keyalg", "RSA", "-keysize", "2048",
-        "-validity", "10000", "-dname", "CN=Novyra, O=Novyra"
-    ], check=True)
+    raise SystemExit("no keystore at " + keystore + " - set PP_KEYSTORE to the Novyra Games keystore")
 
-apk_name = "HatTrick-v0.43.apk"
+apk_name = "HatTrick-v0.44.apk"
 print(f"=== Signing APK: {apk_name} ===")
 if os.path.exists(apk_name):
     os.remove(apk_name)
 subprocess.run([
     APKSIGNER, "sign", "--ks", keystore,
-    "--ks-pass", "pass:novyragames", "--key-pass", "pass:novyragames",
+    "--ks-pass", "pass:" + passwd, "--key-pass", "pass:" + passwd,
     "--out", apk_name, aligned_apk
 ], check=True)
 
@@ -88,11 +85,12 @@ subprocess.run([APKSIGNER, "verify", apk_name], check=True)
 print(f"Build successful: {apk_name}")
 
 print("=== Uninstalling existing app if present ===")
-subprocess.run([ADB, "-s", SERIAL, "uninstall", "com.novyra.powerpitch"], capture_output=True)
+adb = [ADB] + (["-s", SERIAL] if SERIAL else [])
+subprocess.run(adb + ["uninstall", "com.novyra.powerpitch"], capture_output=True)
 
 print("=== Installing APK on connected device via adb ===")
-subprocess.run([ADB, "-s", SERIAL, "install", apk_name], check=True)
+subprocess.run(adb + ["install", apk_name], check=True)
 
 print("=== Launching App ===")
-subprocess.run([ADB, "-s", SERIAL, "shell", "am", "start", "-n", "com.novyra.powerpitch/ppitch.MainActivity"], check=True)
+subprocess.run(adb + ["shell", "am", "start", "-n", "com.novyra.powerpitch/ppitch.MainActivity"], check=True)
 print("=== Done! App installed and launched successfully ===")

@@ -110,3 +110,43 @@ res/                       App icon (adaptive: background + foreground, every de
 | versionCode | 33 |
 | package | com.novyra.powerpitch |
 | minSdk / targetSdk | 24 / 34 |
+
+---
+
+## Online play (أونلاين) — v0.44
+
+Two phones, anywhere in the world, through a small relay you can host for free.
+
+**How it works.** The relay (`server/`) pairs two sockets in a room and forwards bytes; it holds
+no game logic and no data. The **host** phone owns the match: it runs the simulation and sends a
+snapshot 20 times a second. The **guest** phone sends only its stick (30 times a second) and its
+buttons, and draws the snapshots it receives, blended between the last two so motion stays smooth.
+That keeps the two phones in agreement without ever simulating twice.
+
+**الطريقة.** الخادم (`server/`) بيوصّل هاتفين بغرفة ويمرّر الرسائل بس، بلا منطق لعبة وبلا تخزين. هاتف
+**المستضيف** هو اللي بيحسب المباراة وبيبعت الحالة ٢٠ مرة بالثانية، و**الضيف** بيبعت عصايته وأزراره بس
+ويرسم اللي بيوصله. هيك الطرفان بيضلّوا متطابقين بلا محاكاة مزدوجة.
+
+- Room code: six characters from the relay (never derived from an IP address), no `0/O/1/I`.
+- Reconnect: a dropped seat can be taken back with its token for 90 seconds.
+- Guards: 16 KB per message, ~150 messages/second per socket, text frames only, unknown message
+  types refused, a payload that does not parse is dropped instead of crashing the game.
+- A friendly online match never touches the ladder, coins or trophies.
+
+**Deploying the relay** (free, ~5 minutes): see `server/README.md`. Then put its address in
+`src/ppitch/NetConfig.java`. With no relay deployed, the online screen says it cannot connect and
+the rest of the game is untouched.
+
+**Tests.**
+
+```bash
+# the relay on its own
+cd server && npm install && npm test        # 12 checks
+
+# two phones, one match, over a relay on localhost
+PORT=8787 node server/server.js &
+javac -encoding UTF-8 -d out/test src/ppitch/Sim.java src/ppitch/Meta.java \
+      src/ppitch/NetCodec.java src/ppitch/NetLink.java src/ppitch/RelayLink.java \
+      src/ppitch/OnlineSession.java test/OnlineTest.java
+java -cp out/test -Drelay=ws://127.0.0.1:8787/ws ppitch.OnlineTest   # 38 checks
+```
