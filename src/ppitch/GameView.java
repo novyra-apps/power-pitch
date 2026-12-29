@@ -1917,16 +1917,23 @@ public class GameView extends View {
             button("رجوع للمباراة", W / 2 - w * 0.31f, ry, w * 0.62f, bh, ACCENT, go(S_MATCH));
         }
 
-        // a gear, not a settings screen: the relay address can change without a new build
-        button("⚙", M + S2 * 0.014f, H - S2 * 0.128f, S2 * 0.062f, S2 * 0.062f, CARD2, new Runnable() {
+        // the bottom row: the gear, then two actions, each in its own slot of the width that is
+        // left. Slots are fractions of that width, so no screen size and no label length can
+        // push one button into another.
+        float bh2 = S2 * 0.085f, by2 = H - S2 * 0.132f;
+        float gearW = S2 * 0.062f, gearGap = S2 * 0.014f;
+        float rowX = M + gearW + gearGap;
+        float rowW = Math.max(S2 * 0.20f, W - rowX - M);
+        float backW = rowW * 0.34f, boardW = rowW * 0.60f;
+        button("⚙", M, by2 + (bh2 - gearW) / 2f, gearW, gearW, CARD2, new Runnable() {
             public void run() { click(new Runnable() { public void run() {
                 if (getContext() instanceof MainActivity) ((MainActivity) getContext()).promptServerUrl(GameView.this);
             } }); }
         });
-        button("رجوع", M + S2 * 0.090f, H - S2 * 0.132f, w * 0.22f, S2 * 0.085f, CARD2, new Runnable() {
+        button("رجوع", rowX, by2, backW, bh2, CARD2, new Runnable() {
             public void run() { click(new Runnable() { public void run() { leaveOnline(); } }); }
         });
-        button("لوحة الصدارة", M + S2 * 0.320f, H - S2 * 0.132f, w * 0.30f, S2 * 0.085f, CARD2, new Runnable() {
+        button("لوحة الصدارة", rowX + backW + rowW * 0.06f, by2, boardW, bh2, CARD2, new Runnable() {
             public void run() { click(new Runnable() { public void run() { openBoard(); } }); }
         });
     }
