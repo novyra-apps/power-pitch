@@ -68,6 +68,30 @@ public class MainActivity extends Activity {
         });
     }
 
+    /** The relay address, editable on the phone so a new server never needs a new build. */
+    public void promptServerUrl(final GameView gv) {
+        runOnUiThread(new Runnable() {
+            public void run() {
+                final android.widget.EditText input = new android.widget.EditText(MainActivity.this);
+                String now = meta.kv.getStr(NetConfig.KEY, "");
+                input.setText(now == null ? "" : now);
+                input.setHint("فاضي = الخادم الافتراضي · مثال: power-pitch-relay.onrender.com");
+                input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+                new android.app.AlertDialog.Builder(MainActivity.this)
+                        .setTitle("عنوان خادم اللعب")
+                        .setView(input)
+                        .setPositiveButton("حفظ", new android.content.DialogInterface.OnClickListener() {
+                            public void onClick(android.content.DialogInterface dialog, int which) {
+                                NetConfig.set(meta, input.getText().toString());
+                                if (view != null) view.invalidate();
+                            }
+                        })
+                        .setNegativeButton("إلغاء", null)
+                        .show();
+            }
+        });
+    }
+
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
