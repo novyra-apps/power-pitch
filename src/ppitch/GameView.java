@@ -41,6 +41,10 @@ public class GameView extends View {
     static class Btn { RectF r; Runnable a; Btn(RectF r, Runnable a) { this.r = r; this.a = a; } }
     List<Btn> btns = new ArrayList<Btn>(), liveBtns = new ArrayList<Btn>();
     List<Pill> pills = new ArrayList<Pill>(), livePills = new ArrayList<Pill>();
+    /** Every piece of text drawn in the last frame, for the overlap check. Off in the game. */
+    static boolean textAudit = false;
+    static final class TextBox { final String s; final RectF r; TextBox(String s, RectF r) { this.s = s; this.r = r; } }
+    final List<TextBox> liveText = new ArrayList<TextBox>();
     boolean trophyOpensBoard;
     static class Part { float x, y, vx, vy, life, max, size; int c, kind; }
     List<Part> parts = new ArrayList<Part>(); Random rnd = new Random(3);
@@ -118,7 +122,14 @@ public class GameView extends View {
         tp.setShader(null); tp.setTextSize(size); float w = tp.measureText(t2); if (w > maxW && w > 0) size = size * maxW / w;
         text(t2, x, y, size, col, al);
     }
-    void text(String s, float x, float y, float size, int color, Paint.Align al) { tp.setTextSize(size); tp.setColor(color); tp.setTextAlign(al); tp.setShader(null); c.drawText(s, x, y, tp); }
+    void text(String s, float x, float y, float size, int color, Paint.Align al) {
+        tp.setTextSize(size); tp.setColor(color); tp.setTextAlign(al); tp.setShader(null); c.drawText(s, x, y, tp);
+        if (textAudit && s != null && !s.isEmpty()) {
+            float w = tp.measureText(s);
+            float l = al == Paint.Align.CENTER ? x - w / 2 : al == Paint.Align.RIGHT ? x - w : x;
+            liveText.add(new TextBox(s, new RectF(l, y + tp.ascent(), l + w, y + tp.descent())));
+        }
+    }
     /** Scoreboard numerals: condensed heavy, for scores, minutes and standings. */
     void num(String s, float x, float y, float size, int color, Paint.Align al) {
         tp.setTypeface(tNum); tp.setFakeBoldText(true); text(s, x, y, size, color, al); tp.setFakeBoldText(false); tp.setTypeface(tBody);
@@ -243,6 +254,7 @@ public class GameView extends View {
         currencyAt(W - S2 * 0.045f - S2 * 0.105f * 1.30f * 2f - S2 * 0.014f, S2 * 0.040f, S2 * 0.105f);
     }
     @Override protected void onDraw(Canvas canvas) {
+        if (textAudit) liveText.clear();
         c = canvas; W = getWidth(); H = getHeight();
         long now = System.nanoTime(); float rawDt = (now - lastNs) / 1e9f; float dt = Math.min(0.05f, rawDt); lastNs = now; anim += dt;
         if (rawDt > 0f && rawDt < 1f) {
@@ -2041,7 +2053,10 @@ public class GameView extends View {
         boolean actionRow = (st == OnlineSession.WAITING && o.host) || st == OnlineSession.CONNECTING
                 || (st == OnlineSession.READY && o.host && o.peerReady) || st == OnlineSession.PLAYING;
         boolean hostWaiting = st == OnlineSession.WAITING && o.host;
-        float h = (pick || !actionRow) ? S2 * 0.40f : hostWaiting ? S2 * 0.58f : S2 * 0.52f;
+        boolean hostStalled = st == OnlineSession.READY && o.host && !o.peerReady && o.peerSetupStalled();
+        boolean guestStalled = !o.host && st == OnlineSession.WAITING && o.hostMissing();
+        float h = (pick || (!actionRow && !hostStalled && !guestStalled)) ? S2 * 0.40f
+                : (hostWaiting || hostStalled || guestStalled) ? S2 * 0.58f : S2 * 0.52f;
         card(M, y, w, h, CARD);
 
         line("بين أي هاتفين في العالم · عبر خادم مجاني", W / 2, y + S2 * 0.070f, w * 0.90f, S2 * 0.034f, MUTED, Paint.Align.CENTER);
@@ -2085,13 +2100,13 @@ public class GameView extends View {
                 public void run() { click(new Runnable() { public void run() { if (net != null) net.leave(); } }); }
             });
         } else if (!o.host && st == OnlineSession.WAITING && o.hostMissing()) {
-            line("الغرفة موجودة بس صاحبها مش متصل. تأكد إنه فاتح اللعبة، أو اطلب منه كود جديد.", W / 2, ry + bh * 0.60f, w * 0.90f, S2 * 0.026f, CANDY, Paint.Align.CENTER);
+            line("صاحب الغرفة مش متصل. اطلب منه كود جديد.", W / 2, ry - S2 * 0.034f, w * 0.88f, S2 * 0.025f, CANDY, Paint.Align.CENTER);
         } else if (st == OnlineSession.CONNECTING) {
             line("لحظة...", W / 2, ry + bh * 0.60f, w * 0.6f, S2 * 0.030f, MUTED, Paint.Align.CENTER);
         } else if (st == OnlineSession.READY && o.host && !o.peerReady && o.peerSetupStalled()) {
-            // the guest is in the room but never sent its team: say what is wrong instead of
-            // showing a start button that will not come
-            line("الخصم متصل، بس ما وصل تجهيز فريقه. تأكد إنه التطبيق عند الاتنين نفس النسخة.", W / 2, ry + bh * 0.60f, w * 0.90f, S2 * 0.026f, CANDY, Paint.Align.CENTER);
+            // the guest is in the room but never sent its team: say why, in the hint slot, never
+            // on top of the peer line above it
+            line("الخصم ما جهّز فريقه. تأكد إنه نفس نسخة اللعبة عند الاتنين.", W / 2, ry - S2 * 0.034f, w * 0.88f, S2 * 0.025f, CANDY, Paint.Align.CENTER);
         } else if (st == OnlineSession.READY && o.host && o.peerReady) {
             button("بدء المباراة ⚽", W / 2 - w * 0.31f, ry, w * 0.62f, bh, ACCENT, new Runnable() {
                 public void run() { click(new Runnable() { public void run() { startOnlineMatch(); } }); }
