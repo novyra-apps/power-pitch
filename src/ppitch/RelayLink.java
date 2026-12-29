@@ -238,6 +238,12 @@ public final class RelayLink implements NetLink {
                 if (role != null) { /* the relay confirms our own seat */ }
                 if (listener != null) listener.onMessage("#ROOM " + code);
             }
+        } else if ("config".equals(t)) {
+            // the relay decides the seed, the length and the pitch: neither phone picks them
+            String seed = field(json, "seed");
+            String len = field(json, "len");
+            String arena = field(json, "arena");
+            if (listener != null && seed != null) listener.onMessage("#CFG " + seed + " " + len + " " + arena);
         } else if ("peer".equals(t)) {
             String st = field(json, "state");
             if (listener != null) listener.onMessage("#PEER " + (st == null ? "left" : st));

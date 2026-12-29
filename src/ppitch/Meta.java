@@ -403,13 +403,28 @@ public class Meta {
         kv.commit(); return r;
     }
 
+    /**
+     * Puts this player's own squad into slot ti of an existing match.
+     * Online play uses it for both phones: each side brings its own team, so nobody
+     * faces a ladder opponent the other one picked.
+     */
+    public void buildMyTeam(Sim s, int ti) {
+        int n = squadN(); int uf = form();
+        float[][] ust = teamStats(n, uf);
+        s.setupTeam(ti, ust, equippedList(), powerLevels(), 6f, true, kit(), 0, Sim.STYLE_BALANCED, uf);
+        s.t[ti].aiLevel = 6f;
+        int[] who = teamChars(n, uf);
+        for (int i = 0; i < n; i++) {
+            s.t[ti].p[i].name = who[i] >= 0 ? CHARS[who[i]].name : Sim.NAMES[(i * 7 + 13) % Sim.NAMES.length];
+        }
+    }
+
     /** Build a match: user team from save vs ladder opponent. */
     public Sim buildMatch(int oppIdx, long seed) {
         Opp o = LADDER[oppIdx]; int arSel = arenaSel(); int arId = arSel == 0 ? new java.util.Random(seed).nextInt(4) : arSel == 5 ? oppIdx : arSel - 1; Sim s = new Sim(seed, Sim.Arena.of(arId));
         int n = squadN(); int diff = difficulty(); int uf = form();
         float[][] ust = teamStats(n, uf);
-        s.setupTeam(0, ust, equippedList(), powerLevels(), 0f, true, kit(), 0, Sim.STYLE_BALANCED, uf);
-        s.t[0].aiLevel = 6f;
+        buildMyTeam(s, 0);
         // Scale off the player's own squad so the ladder ramps with his progress instead of hitting a wall.
         float ua = 0f;
         for (int i = 0; i < 5; i++) ua += (ust[i][0] + ust[i][1] + ust[i][2] + ust[i][3]) / 4f;

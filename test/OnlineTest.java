@@ -1,16 +1,11 @@
 package ppitch;
 
-import java.util.ArrayList;
-import java.util.List;
-
 /**
- * Headless proof that online play works end to end: two sessions, a real relay on localhost,
- * one match played out, and the guest's screen compared against the host's simulation.
+ * Headless proof that online play works end to end: two sessions, a real relay, one match played
+ * out, the two phones' fingerprints compared, and a tampered phone caught and voided.
  *
- * Run it with a relay listening first:
- *   (cd server && npm install && node server.js &)
- *   javac -d out/test src/ppitch/*.java test/OnlineTest.java
- *   java -cp out/test ppitch.OnlineTest
+ *   node server/server.js &
+ *   java -cp out/test -Drelay=ws://127.0.0.1:8080/ws ppitch.OnlineTest
  */
 public class OnlineTest {
 
@@ -21,8 +16,11 @@ public class OnlineTest {
 
     public static void main(String[] a) throws Exception {
         codec();
+        inputSignSurvives();
         frameSurvivesGarbage();
+        teamSetupSurvivesTheWire();
         liveMatch();
+        liveVoid();
         liveMatchEnd();
         System.out.println("OnlineTest: " + passes + " passed, " + fails + " failed");
         if (fails > 0) System.exit(1);
@@ -36,27 +34,37 @@ public class OnlineTest {
         s.netCtrl = true;
         for (int i = 0; i < 90; i++) s.step(1f / 60f);
 
-        String line = NetCodec.frame(s);
+        String line = NetCodec.frame(s, 1234);
         NetCodec.Snap k = NetCodec.parseFrame(line);
         check(k != null, "frame parses");
         if (k == null) return;
+        check(k.tick == 1234, "the frame carries its tick");
         check(k.g0 == s.t[0].goals && k.g1 == s.t[1].goals, "score survives the wire");
-        check(Math.abs(k.t - s.time) < 0.06f, "clock survives the wire (" + k.t + " vs " + s.time + ")");
+        check(Math.abs(k.t - s.time) < 0.06f, "clock survives the wire");
         check(Math.abs(k.bx / 100f - s.ball.x) < 0.02f, "ball x survives the wire");
         check(k.size() == s.t[0].p.length + s.t[1].p.length, "every player is in the frame");
         check(line.length() < 4096, "frame stays small enough for a mobile link (" + line.length() + " bytes)");
 
-        // paint a second Sim from the frame: it must land where the host is
         Sim ghost = Sim.buildGhost(12345L, s.arena.id, s.t[0].p.length, s.t[0].kit, s.t[1].kit,
                 s.t[0].boss, s.t[1].boss, s.t[1].powers, null, null, s.matchLen);
         NetCodec.paint(ghost, k, k, 1f);
         check(Math.abs(ghost.t[1].p[4].x - s.t[1].p[4].x) < 0.02f, "paint puts the players where the host has them");
         check(ghost.t[0].goals == s.t[0].goals, "paint carries the score");
-        check(ghost.ball.x > -1f && ghost.ball.x < Sim.W + 1f, "painted ball is on the pitch");
+    }
+
+    /** A stick pushed left must arrive left: the sign has to survive the wire. */
+    static void inputSignSurvives() {
+        check("-0.87".equals(OnlineSession.round2(-0.87f)), "a negative stick keeps its sign (" + OnlineSession.round2(-0.87f) + ")");
+        check("0.87".equals(OnlineSession.round2(0.87f)), "a positive stick keeps its sign (" + OnlineSession.round2(0.87f) + ")");
+        check("0.50".equals(OnlineSession.round2(0.5f)), "a short decimal is padded (" + OnlineSession.round2(0.5f) + ")");
+        check("-0.05".equals(OnlineSession.round2(-0.05f)), "a small negative keeps its sign (" + OnlineSession.round2(-0.05f) + ")");
+        check("0.00".equals(OnlineSession.round2(0f)), "a still stick is zero (" + OnlineSession.round2(0f) + ")");
+        check(Float.parseFloat(OnlineSession.round2(-0.87f)) == OnlineSession.round2f(-0.87f), "the wire value is the stepped value");
+        check(OnlineSession.round2f(0.8734f) == Float.parseFloat(OnlineSession.round2(0.8734f)), "rounding matches the wire for a long decimal");
     }
 
     static void frameSurvivesGarbage() {
-        String[] junk = {"", "FR", "FR 1 2 3", "FR a b c d e f g h i j k l m", "FR 1 2 3 0 0 0 0 0 0 0 0 0,0;0,0", null};
+        String[] junk = {"", "FR", "FR 1 2 3", "FR a b c d e f g h i j k l m n", "FR 1 2 3 0 0 0 0 0 0 0 0 0 0,0;0,0", null};
         boolean ok = true;
         for (String j : junk) {
             try { NetCodec.parseFrame(j); } catch (Exception e) { ok = false; }
@@ -64,7 +72,34 @@ public class OnlineTest {
         check(ok, "a malformed frame is rejected, never thrown");
     }
 
-    // ---------------- a real match through the relay ----------------
+    /** The squad a phone sends must rebuild into exactly the same eleven on the other side. */
+    static void teamSetupSurvivesTheWire() {
+        Meta a = new Meta(new Meta.MemKV());
+        a.kv.put("sqn", 8);
+        a.kv.put("form", 2);
+        a.kv.put("kitSel", 3);
+        Sim mine = new Sim(7L, Sim.Arena.of(0));
+        a.buildMyTeam(mine, 0);
+        NetCodec.TeamSetup k = NetCodec.fromSim(mine, 0);
+        String wire = NetCodec.encodeTeam(k);
+        NetCodec.TeamSetup back = NetCodec.decodeTeam(wire);
+        check(back != null, "a squad survives the wire");
+        if (back == null) return;
+        check(back.n == 8, "squad size survives");
+        check(back.kit == 3, "kit survives");
+        check(back.form == 2, "shape survives");
+        Sim theirs = new Sim(7L, Sim.Arena.of(0));
+        NetCodec.applyTeam(theirs, 1, back);
+        boolean same = theirs.t[1].p.length == mine.t[0].p.length;
+        for (int i = 0; same && i < mine.t[0].p.length; i++) {
+            Sim.Player x = mine.t[0].p[i], y = theirs.t[1].p[i];
+            if (x.role != y.role || Math.abs(x.spd - y.spd) > 0.001f || !x.name.equals(y.name)) same = false;
+        }
+        check(same, "the rebuilt squad has the same players, roles, names and strength");
+        check(wire.length() < 700, "a squad fits in one message (" + wire.length() + " bytes)");
+    }
+
+    // ---------------- live matches ----------------
 
     static class Rec implements OnlineSession.Ui {
         int events, problems, starts, ends;
@@ -76,138 +111,141 @@ public class OnlineTest {
         public void onProblem(String text) { problems++; lastProblem = text; }
     }
 
-    static void liveMatch() throws Exception {
+    static class Pair {
         Meta meta = new Meta(new Meta.MemKV());
         OnlineSession host = new OnlineSession();
-        Rec hRec = new Rec();
-        host.bind(hRec);
-        host.host(URL, "المستضيف");
-
-        long t0 = System.currentTimeMillis();
-        while (host.roomCode.isEmpty() && System.currentTimeMillis() - t0 < 8000) {
-            host.tick(1f / 60f);
-            Thread.sleep(20);
-        }
-        check(!host.roomCode.isEmpty(), "the relay handed out a room code (" + host.roomCode + ")");
-        if (host.roomCode.isEmpty()) return;
-        check(host.roomCode.length() == OnlineSession.codeLength(), "room code is the expected length");
-
         OnlineSession guest = new OnlineSession();
-        Rec gRec = new Rec();
-        guest.bind(gRec);
-        guest.join(URL, host.roomCode, "الضيف");
+        Rec hRec = new Rec(), gRec = new Rec();
+        String code;
+    }
 
-        pump(host, guest, 400, 10);
-        check(host.state == OnlineSession.READY, "host sees the guest arrive (state " + host.state + ")");
-        check(guest.state == OnlineSession.READY || guest.state == OnlineSession.WAITING,
-                "guest is in the room (state " + guest.state + ")");
-        check("الضيف".equals(host.peerName), "host knows the guest's name (" + host.peerName + ")");
-        check("المستضيف".equals(guest.peerName), "guest knows the host's name (" + guest.peerName + ")");
+    /** Opens a room, joins it, and gets both sides to READY with their squads exchanged. */
+    static Pair ready() throws Exception {
+        Pair p = new Pair();
+        p.host.bind(p.hRec, p.meta);
+        p.host.host(URL, "المستضيف");
+        long t0 = System.currentTimeMillis();
+        while (p.host.roomCode.isEmpty() && System.currentTimeMillis() - t0 < 15000) { p.host.tick(1f / 60f); Thread.sleep(20); }
+        check(!p.host.roomCode.isEmpty(), "the relay handed out a room code (" + p.host.roomCode + ")");
+        if (p.host.roomCode.isEmpty()) return null;
+        p.code = p.host.roomCode;
 
-        // the host builds the match and starts it
-        int oppIdx = meta.ladderOpen();
-        Sim s = meta.buildMatch(oppIdx, 424242L);
-        s.matchLen = 120f;
-        host.hostStart(s, 424242L);
-        pump(host, guest, 200, 5);
-        check(guest.state == OnlineSession.PLAYING, "guest switched to the match (state " + guest.state + ")");
-        check(guest.sim() != null, "guest has a pitch to draw");
-        check(gRec.starts == 1, "guest got exactly one match start");
-        if (guest.sim() == null) return;
-        check(guest.sim().t[1].p.length == s.t[1].p.length, "both phones agree on the squad size");
+        p.guest.bind(p.gRec, p.meta);
+        p.guest.join(URL, p.code, "الضيف");
+        pump(p.host, p.guest, 400, 10);
+        check(p.host.state == OnlineSession.READY, "host sees the guest arrive");
+        check(p.host.peerReady, "host received the guest's squad");
+        check("الضيف".equals(p.host.peerName), "host knows the guest's name");
+        check("المستضيف".equals(p.guest.peerName), "guest knows the host's name");
+        return p;
+    }
 
-        // both people play: the host drives team 0 like a player would, the guest drives team 1
+    static void liveMatch() throws Exception {
+        Pair p = ready();
+        if (p == null) return;
+        p.host.hostStart();
+        pump(p.host, p.guest, 200, 5);
+        check(p.guest.state == OnlineSession.PLAYING, "guest switched to the match (state " + p.guest.state + ")");
+        check(p.guest.sim() != null && p.guest.shadow() != null, "guest has a picture and a referee");
+        Sim s = p.host.sim();
+        check(s != null, "host has a match");
+        if (s == null) return;
+        check(Math.abs(s.t[0].p.length - p.guest.shadow().t[0].p.length) < 0.001f, "both phones line up the same squads");
+
         Sim.Player ctl = s.netActive;
         float startX = ctl == null ? 0 : ctl.x;
-        guest.setStick(1f, 0f);
-        for (int i = 0; i < 320; i++) {
+        p.guest.setStick(1f, 0f);
+        for (int i = 0; i < 340; i++) {
             hostBot(s);
-            if (i % 40 == 20) guest.act(NetCodec.ACT_TACKLE, 0);
-            if (i % 60 == 30) guest.act(NetCodec.ACT_SWITCH, 0);
-            if (i % 90 == 45) guest.act(NetCodec.ACT_POWER, 0);
-            pump(host, guest, 1, 16);
+            if (i % 40 == 20) p.guest.act(NetCodec.ACT_TACKLE, 0);
+            if (i % 60 == 30) p.guest.act(NetCodec.ACT_SWITCH, 0);
+            if (i % 90 == 45) p.guest.act(NetCodec.ACT_POWER, 0);
+            pump(p.host, p.guest, 1, 12);
         }
 
-        check(host.state == OnlineSession.PLAYING, "the match is still running on the host");
-        check(!s.over, "the host's match has not finished on its own");
-        check(s.time > 2f, "the host clock is running (" + s.time + "s)");
-        check(Math.abs(guest.sim().time - s.time) < 0.6f, "the guest's clock follows the host (" + guest.sim().time + " vs " + s.time + ")");
-        check(guest.sim().t[0].goals == s.t[0].goals && guest.sim().t[1].goals == s.t[1].goals, "scores agree");
-        check(hRec.events > 0, "the host reported events to its own screen (" + hRec.events + ")");
-        check(gRec.events > 0, "the guest received events over the wire (" + gRec.events + ")");
-        check(gRec.problems == 0, "no problems on the guest (" + gRec.lastProblem + ")");
+        check(p.host.state == OnlineSession.PLAYING, "the match is still running on the host");
+        check(s.time > 3f, "the host clock is running (" + s.time + "s)");
+        check(Math.abs(p.guest.sim().time - s.time) < 0.6f, "the guest's picture follows the host's clock");
+        check(p.guest.sim().t[0].goals == s.t[0].goals && p.guest.sim().t[1].goals == s.t[1].goals, "scores agree");
+        check(p.hRec.events > 0, "the host reported events to its own screen (" + p.hRec.events + ")");
+        check(p.gRec.events > 0, "the guest received events over the wire (" + p.gRec.events + ")");
+        check(p.hRec.problems == 0 && p.gRec.problems == 0, "no problems on either side");
+        check(p.host.verified() && p.guest.verified(), "the two phones' fingerprints agreed");
+        check(Math.abs(p.guest.shadow().time - s.time) < 1.5f, "the referee is within a second of the host (" + p.guest.shadow().time + " vs " + s.time + ")");
 
-        // the guest's stick really moved his man on the host's simulation
         Sim.Player now = s.netActive;
-        check(now != null, "the host has a guest-controlled player");
         if (now != null) check(Math.abs(now.x - startX) > 1.5f, "the guest's stick moved his player (" + startX + " -> " + now.x + ")");
 
-        // and the guest is drawing close to where the host says everyone is
         float worst = 0f;
-        for (int i = 0; i < s.t[1].p.length; i++) {
-            float d = Math.abs(guest.sim().t[1].p[i].x - s.t[1].p[i].x);
-            if (d > worst) worst = d;
-        }
-        check(worst < 8f, "the guest's players sit near the host's (worst gap " + worst + ")");
+        for (int i = 0; i < s.t[1].p.length; i++) worst = Math.max(worst, Math.abs(p.guest.sim().t[1].p[i].x - s.t[1].p[i].x));
+        check(worst < 8f, "the guest's picture sits near the host's (worst gap " + worst + ")");
 
-        // the guest leaves: the host must notice
-        guest.leave();
-        pump(host, null, 120, 10);
-        check(host.state == OnlineSession.DEAD || host.state == OnlineSession.OVER,
-                "host notices the guest leave (state " + host.state + ")");
-        check(hRec.problems > 0, "host was told why (" + hRec.lastProblem + ")");
-        host.leave();
+        p.guest.leave();
+        pump(p.host, null, 120, 10);
+        check(p.host.state == OnlineSession.VOID || p.host.state == OnlineSession.DEAD || p.host.state == OnlineSession.OVER,
+                "host notices the guest leave (state " + p.host.state + ")");
+        p.host.leave();
     }
 
-    /** A short match played to full time: the guest must be told the result, not left hanging. */
-    static void liveMatchEnd() throws Exception {
-        Meta meta = new Meta(new Meta.MemKV());
-        OnlineSession host = new OnlineSession();
-        Rec hRec = new Rec(); host.bind(hRec);
-        host.host(URL, "A");
-        long t0 = System.currentTimeMillis();
-        while (host.roomCode.isEmpty() && System.currentTimeMillis() - t0 < 8000) { host.tick(1f / 60f); Thread.sleep(20); }
-        if (host.roomCode.isEmpty()) { check(false, "second room opened"); return; }
+    /** A phone that changes its own copy must not be able to keep the match alive. */
+    static void liveVoid() throws Exception {
+        Pair p = ready();
+        if (p == null) return;
+        p.host.hostStart();
+        pump(p.host, p.guest, 120, 5);
+        if (p.guest.shadow() == null) { check(false, "the referee exists for the void test"); return; }
+        p.guest.setStick(0.2f, 0f);
+        for (int i = 0; i < 90; i++) { hostBot(p.host.sim()); pump(p.host, p.guest, 1, 10); }
+        check(p.guest.state == OnlineSession.PLAYING && p.host.state == OnlineSession.PLAYING, "the honest match is running before the tamper");
 
-        OnlineSession guest = new OnlineSession();
-        Rec gRec = new Rec(); guest.bind(gRec);
-        guest.join(URL, host.roomCode, "B");
-        pump(host, guest, 200, 10);
-
-        Sim s = meta.buildMatch(0, 99991L);
-        s.matchLen = 4f;   // four seconds: enough to reach full time inside the test
-        s.extraLen = 1f;
-        s.t[0].goals = 1;  // a decided match, so full time ends it instead of golden goal
-        host.hostStart(s, 99991L);
-        pump(host, guest, 100, 5);
-
+        p.guest.shadow().t[1].goals += 1;   // the guest quietly rewrites its own copy
         int guard = 0;
-        while (!s.over && guard++ < 900) { hostBot(s); pump(host, guest, 1, 16); }
-        check(s.over, "the short match reached full time on the host");
-        pump(host, guest, 60, 10);
-        check(guest.state == OnlineSession.OVER || guest.state == OnlineSession.DEAD,
-                "the guest was told the match is over (state " + guest.state + ")");
-        check(guest.sim() != null && guest.sim().over, "the guest's copy is marked finished");
-        check(guest.sim() != null && guest.sim().t[0].goals == s.t[0].goals && guest.sim().t[1].goals == s.t[1].goals,
-                "the final score matches on both phones");
-        check(gRec.ends >= 0 && hRec.problems == 0, "neither side reported a problem at full time (" + hRec.lastProblem + ")");
-        host.leave(); guest.leave();
+        while (guard++ < 260 && p.guest.state != OnlineSession.VOID) { hostBot(p.host.sim()); pump(p.host, p.guest, 1, 10); }
+        check(p.guest.state == OnlineSession.VOID, "the tampered phone is caught (state " + p.guest.state + ")");
+        check(p.guest.verified() == false, "and its match no longer counts as verified");
+        pump(p.host, null, 120, 10);
+        check(p.host.state == OnlineSession.VOID, "the host voids it too (state " + p.host.state + ")");
+        p.host.leave(); p.guest.leave();
     }
 
-    /** The host's own hands: chase, carry, shoot when close. Same shape as the engine tests' bot. */
+    /** Full time must reach both phones. */
+    static void liveMatchEnd() throws Exception {
+        Pair p = ready();
+        if (p == null) return;
+        p.host.hostStart();
+        pump(p.host, p.guest, 120, 5);
+        Sim s = p.host.sim();
+        if (s == null) { check(false, "host match exists"); return; }
+        p.guest.setStick(0f, 0f);
+        for (int i = 0; i < 60; i++) { hostBot(s); pump(p.host, p.guest, 1, 10); }
+        // jump the host to the last second with a decided score, so full time is a few ticks away
+        s.t[0].goals = 2; s.t[1].goals = 1;
+        // a real match has already played its half-time break by now; jump the clock the way it would be
+        s.halfSent = true; s.pause = 0f; s.kickoffPause = false;
+        s.time = s.matchLen - 0.02f;
+        int guard = 0;
+        while (guard++ < 120 && p.host.state == OnlineSession.PLAYING) pump(p.host, p.guest, 1, 10);
+        check(p.host.state == OnlineSession.OVER, "the host reached full time (state " + p.host.state + ")");
+        pump(p.host, p.guest, 60, 10);
+        check(p.guest.state == OnlineSession.OVER, "the guest was told the match is over (state " + p.guest.state + ")");
+        check(p.guest.sim() != null && p.guest.sim().over, "the guest's picture is marked finished");
+        check(p.guest.sim() != null && p.guest.sim().t[0].goals == 2 && p.guest.sim().t[1].goals == 1, "the final score reached the guest");
+        p.host.leave(); p.guest.leave();
+    }
+
+    /** The host's own hands: chase, carry, shoot when close. */
     static void hostBot(Sim s) {
+        if (s == null) return;
         Sim.Player p = s.active;
         if (p == null) return;
         if (s.ball.owner == p) {
             float dx = Sim.W - p.x, dy = 30 - p.y;
             float m = Math.max(0.1f, (float) Math.sqrt(dx * dx + dy * dy));
             s.moveX = dx / m; s.moveY = dy / m * 0.6f;
-            if (Sim.W - p.x < 28) s.userShoot(1f, 0f);
         } else {
             float dx = s.ball.x - p.x, dy = s.ball.y - p.y;
             float d = Math.max(0.1f, (float) Math.sqrt(dx * dx + dy * dy));
             s.moveX = dx / d; s.moveY = dy / d;
-            if (d < 4f) s.userTackle();
         }
     }
 

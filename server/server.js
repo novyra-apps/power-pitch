@@ -42,11 +42,26 @@ function makeCode() {
 
 function token() { return crypto.randomBytes(12).toString('hex'); }
 
+/**
+ * The match's settings come from here, never from a phone: a player cannot pick an
+ * easier match, a shorter clock or a friendlier pitch.
+ */
+function makeConfig() {
+  const LENGTHS = [90, 120, 150];
+  return {
+    seed: crypto.randomInt(1, 2147483000),
+    len: LENGTHS[crypto.randomInt(0, LENGTHS.length)],
+    arena: crypto.randomInt(0, 4),
+  };
+}
+
 class Room {
   constructor(code) {
     this.code = code;
     this.host = null;
     this.guest = null;
+    this.config = makeConfig();
+    this.started = false;
     this.lastActive = Date.now();
     this.createdAt = Date.now();
   }
@@ -81,6 +96,7 @@ function attach(ws, room, role, name, tok, isNew) {
   ws.room = room;
   ws.role = role;
   send(ws, { t: 'room', code: room.code, token: tok, role });
+  send(ws, { t: 'config', seed: room.config.seed, len: room.config.len, arena: room.config.arena });
   const peer = room.other(role);
   if (peer && peer.ws) send(peer.ws, { t: 'peer', state: isNew ? 'joined' : 'back' });
   console.log(`[${room.code}] ${role} ${isNew ? 'joined' : 'rejoined'} as "${seat.name}"`);
