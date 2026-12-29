@@ -158,13 +158,16 @@ const server = http.createServer((req, res) => {
     const device = cleanDevice((q.match(/device=([A-Za-z0-9_-]+)/) || [])[1]);
     store.league(device, Date.now()).then((w) => {
       const shape = (p) => ({ rank: p.rank, name: p.name || '', points: p.points, wins: p.wins, played: p.played, tier: p.tier });
+      // a phone draws one tier: send that one, and the others as counts. Five hundred rows in each
+      // tier used to be sent twice, once inside tiers and once flattened into players.
+      const myTier = Math.max(0, Math.min(w.tiers.length - 1, w.me ? w.me.tier : 0));
       res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({
         weekStart: w.weekStart,
         weekEnd: w.weekEnd,
         endsInSeconds: Math.max(0, Math.round((w.weekEnd - Date.now()) / 1000)),
-        tiers: w.tiers.map((list) => list.map(shape)),
-        players: w.tiers.reduce((all, list) => all.concat(list.map(shape)), []),
+        tiers: w.tiers.map((list) => list.length),
+        players: (w.tiers[myTier] || []).map(shape),
         me: w.me ? { ...shape(w.me), inPromotion: !!w.me.inPromotion, inRelegation: !!w.me.inRelegation } : null,
       }));
     }).catch((e) => {

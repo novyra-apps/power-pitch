@@ -17,6 +17,8 @@ public class GameView extends View {
     // the weekly league: null means the request is still out
     League.Week week;
     int weekPage;
+    long weekSeenStart = -1, weekFetchedAt;
+    boolean weekRolled;
 
     // the online table: null rows means the request is still out
     java.util.List<Board.Row> boardRows;
@@ -270,7 +272,8 @@ public class GameView extends View {
             case S_MENU: drawMenu(); break; case S_LADDER: drawLadder(); break; case S_SQUAD: drawSquad(); break;
             case S_MISSIONS: drawMissions(); break; case S_SETTINGS: drawSettings(); break; case S_CHALS: drawChals(); break;
             case S_TUT: drawTutScreen(); break; case S_CUP: drawCup(); break;
-            case S_LEAGUE: drawLeague(); break; case S_WEEK: drawWeek(); break; case S_STATS: drawStats(); break; case S_BOARD: drawBoard(); break; case S_WELCOME: drawWelcome(); break; case S_ONLINE: if (net != null) net.tick(dt); if (screen == S_ONLINE) drawOnlineLobby(); break;
+            case S_LEAGUE: drawLeague(); break;
+            case S_WEEK: if (weekFetchedAt > 0 && System.currentTimeMillis() - weekFetchedAt > 60000) refreshWeek(); drawWeek(); break; case S_STATS: drawStats(); break; case S_BOARD: drawBoard(); break; case S_WELCOME: drawWelcome(); break; case S_ONLINE: if (net != null) net.tick(dt); if (screen == S_ONLINE) drawOnlineLobby(); break;
             case S_MATCH: updateMatch(dt); drawMatch(); break; case S_RESULT: drawResult(); break; case S_PRE: drawPre(); break; case S_AD: adTick(dt); drawAd(); break;
         }
         if (toastT > 0) { float sz = fit(toast, W * 0.6f, S() * 0.075f); tp.setTextSize(sz); float tw = tp.measureText(toast) + 40; panel(W / 2 - tw / 2, H * 0.80f, tw, sz * 1.9f, 0xF2F1EADA); text(toast, W / 2, H * 0.80f + sz * 1.35f, sz, TEXT, Paint.Align.CENTER); }
@@ -1192,9 +1195,20 @@ public class GameView extends View {
 
     void openWeek() {
         screen = S_WEEK;
-        week = null; weekPage = 0;
+        week = null; weekPage = 0; weekRolled = false;
+        refreshWeek();
+    }
+
+    /** Fetch the week again without emptying the screen: a refresh must not look like a reset. */
+    void refreshWeek() {
+        weekFetchedAt = System.currentTimeMillis();
         League.fetch(League.urlFor(NetConfig.server(meta), meta.deviceId()), new League.Cb() {
-            public void onWeek(League.Week w) { week = w; postInvalidate(); }
+            public void onWeek(League.Week w) {
+                if (w.problem.isEmpty() && weekSeenStart > 0 && w.weekStart != weekSeenStart) weekRolled = true;
+                if (w.problem.isEmpty() && w.weekStart > 0) weekSeenStart = w.weekStart;
+                week = w;
+                postInvalidate();
+            }
         });
     }
 
@@ -1236,6 +1250,13 @@ public class GameView extends View {
         }
 
         int myTier = week.me != null ? Math.max(0, Math.min(League.TIER_NAMES.length - 1, week.me.tier)) : 0;
+        if (weekRolled) {
+            // the week turned while this screen was open: say it, never let the table change silently
+            float ny = y;
+            card(M, ny, w, S2 * 0.062f, 0xFFE8F5E9);
+            line("انتهى الأسبوع وبدأ أسبوع جديد — الجدول بلّش من الصفر", W / 2, ny + S2 * 0.042f, w * 0.94f, S2 * 0.026f, 0xFF2E7D32, Paint.Align.CENTER);
+            y += S2 * 0.072f;
+        }
         card(M, y, w, S2 * 0.105f, CARD);
         line("مستواك: " + League.TIER_NAMES[myTier], W / 2 + S2 * 0.10f, y + S2 * 0.058f, w * 0.44f, S2 * 0.032f, TEAL, Paint.Align.CENTER);
         line("باقي " + timeLeft(week.endsInSeconds), W / 2 - S2 * 0.16f, y + S2 * 0.058f, w * 0.44f, S2 * 0.030f, MUTED, Paint.Align.CENTER);

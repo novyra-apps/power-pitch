@@ -93,7 +93,55 @@ async function main() {
     const again = await s.closeWeek(now - WEEK_MS);
     check(again === null, 'the week that ended is closed exactly once');
     const w = await s.league(a.id, now);
-    check(w.tiers[1].length === 2, 'both players of the finished week moved up (' + w.tiers[1].length + ')');
+    check(closed.moved.length === 0, 'two players is too small a tier to split, so nobody moved');
+    check(w.tiers[0].length === 2, 'and both are still in the beginner tier');
+  }
+
+  // ---- a tier too small to split moves nobody
+  {
+    const s = memoryStore();
+    const ids = [];
+    for (let i = 0; i < 15; i++) ids.push({ id: 'device-s' + String(i).padStart(4, '0') + '-x', name: 's' + i });
+    for (let i = 0; i < 15; i++) {
+      for (let k = 0; k < (15 - i); k++) await s.recordMatch('S' + i + '_' + k, ids[i], ids[(i + 1) % 15], 2, 0, MON + 1000 + k);
+    }
+    const closed = await s.closeWeek(END1);
+    check(closed && closed.moved.length === 0, 'fifteen players: nobody moves (' + (closed && closed.moved.length) + ')');
+    const w = await s.league(ids[0].id, MON + 5000);
+    check(w.tiers[0].length === 15, 'and the tier is unchanged');
+  }
+
+  // ---- a player who played nothing sits last, and never moves
+  {
+    const s = memoryStore();
+    const a = { id: 'device-aaaa-0001', name: 'لاعب' }, b = { id: 'device-bbbb-0002', name: 'خصم' };
+    for (let i = 0; i < 25; i++) {
+      await s.recordMatch('Q' + i, a, b, 2, 0, MON + 1000 + i);
+    }
+    const idle = { id: 'device-idle-9999', name: 'غايب' };
+    await s.recordMatch('OLD', idle, a, 0, 2, MON - WEEK_MS + 1000);   // they exist: they played last week
+    const before = await s.league(idle.id, MON + 5000);
+    const me = before.me;
+    check(me && me.points === 0 && me.played === 0, 'an idle player is in the table with zero');
+    check(me.rank === 2, 'zero points sits above a player who lost every match (' + me.rank + ')');
+    check(me.inRelegation === false, 'the beginner tier does not relegate anyone anyway');
+    await s.closeWeek(END1);
+    const after = await s.league(idle.id, MON + WEEK_MS + 1000);
+    check(after.me.tier === 0, 'the idle player did not move (' + after.me.tier + ')');
+  }
+
+  // ---- ties are ordered the same way every time
+  {
+    const s = memoryStore();
+    const ids = [];
+    for (let i = 0; i < 6; i++) ids.push({ id: 'device-t' + String(i).padStart(4, '0') + '-x', name: 't' + i });
+    for (let i = 0; i < 6; i += 2) await s.recordMatch('T' + i, ids[i], ids[i + 1], 1, 1, MON + 1000);
+    const one = await s.league(ids[0].id, MON + 2000);
+    const two = await s.league(ids[0].id, MON + 3000);
+    const order1 = one.tiers[0].map((r) => r.device_id).join(',');
+    const order2 = two.tiers[0].map((r) => r.device_id).join(',');
+    check(order1 === order2, 'the same table twice is the same order');
+    check(order1 === ids.map((x) => x.id).sort().join(','), 'and ties fall back to the device id, not to chance');
   }
 
   {

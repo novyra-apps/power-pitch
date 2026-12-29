@@ -135,6 +135,10 @@ public class OnlineShots {
             v.screen = GameView.S_WEEK;
             frame(2);
             noOverlap(sz[0] + "x" + sz[1] + " week");
+            v.weekRolled = true;
+            frame(2);
+            noOverlap(sz[0] + "x" + sz[1] + " week after the turn");
+            v.weekRolled = false;
         }
     }
 
@@ -294,6 +298,12 @@ public class OnlineShots {
         v.week = new League.Week();
         frame(3);
         shot("online_19_week_empty");
+
+        // the week turned while the screen was open: the table is new, and the screen says so
+        v.week = week(); v.weekPage = 0; v.weekRolled = true;
+        frame(3);
+        shot("online_21_week_rolled");
+        v.weekRolled = false;
 
         League.Week down = new League.Week();
         down.problem = "ما وصلنا للخادم — جرّب مرة تانية بعد شوي";

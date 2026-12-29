@@ -21,7 +21,7 @@ public final class League {
     }
 
     public static final class Week {
-        public long endsInSeconds;
+        public long weekStart, endsInSeconds;
         public List<Row> players = new ArrayList<Row>();
         public Row me;
         public boolean meInPromotion, meInRelegation;
@@ -51,6 +51,7 @@ public final class League {
                     c.setRequestProperty("accept", "application/json");
                     if (c.getResponseCode() != 200) throw new Exception("http " + c.getResponseCode());
                     String body = read(c.getInputStream());
+                    w.weekStart = (long) num(body, "weekStart");
                     w.endsInSeconds = (long) num(body, "endsInSeconds");
                     for (String obj : objects(body, "players")) w.players.add(row(obj));
                     String me = meObject(body);
