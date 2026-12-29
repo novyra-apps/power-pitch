@@ -70,6 +70,23 @@ public class OnlineShots {
         assertEquals(where + ": the bottom row holds two buttons", 2, n);
     }
 
+    /** A header pill holds its content: the number fits with room to spare, and it stays a pill. */
+    void pillsAreClean(String where) {
+        assertEquals(where + ": the header has two pills", 2, v.livePills.size());
+        for (int i = 0; i < v.livePills.size(); i++) {
+            GameView.Pill pl = v.livePills.get(i);
+            assertTrue(where + ": a pill hangs off the screen " + pl.r,
+                    pl.r.left >= -0.5f && pl.r.right <= v.getWidth() + 0.5f && pl.r.top >= -0.5f && pl.r.bottom <= v.getHeight() + 0.5f);
+            assertTrue(where + ": the number '" + pl.label + "' does not fit (" + pl.textW + " in " + pl.r.width() + ")",
+                    pl.textW + pl.r.width() * 0.20f <= pl.r.width());
+            float ratio = pl.r.width() / Math.max(1f, pl.r.height());
+            assertTrue(where + ": the pill shape is wrong (" + ratio + ")", ratio >= 1.2f && ratio <= 4.0f);
+            for (int j = i + 1; j < v.livePills.size(); j++) {
+                assertFalse(where + ": two pills overlap", android.graphics.RectF.intersects(pl.r, v.livePills.get(j).r));
+            }
+        }
+    }
+
     @Test public void noButtonOverlapsAtAnySize() throws Exception {
         setup();
         int[][] sizes = {{2400, 1080}, {1080, 1920}, {1600, 900}, {1280, 720}, {1440, 3200}};
@@ -88,6 +105,7 @@ public class OnlineShots {
                 frame(2);
                 noOverlap(sz[0] + "x" + sz[1] + " state " + st);
                 bottomRowIsTwo(sz[0] + "x" + sz[1] + " state " + st);
+                pillsAreClean(sz[0] + "x" + sz[1] + " state " + st);
             }
             java.util.List<Board.Row> rows = new java.util.ArrayList<Board.Row>();
             for (int i = 1; i <= 12; i++) { Board.Row r = new Board.Row(); r.rank = i; r.points = 200 - i; r.name = "لاعب " + i; rows.add(r); }
@@ -236,5 +254,13 @@ public class OnlineShots {
         size(1600, 900);
         frame(3);
         shot("online_16_lobby_wide");
+
+        // once the room knows the player's rank, the cup pill carries it
+        Board.Row mine = new Board.Row();
+        mine.rank = 37; mine.points = 55; mine.wins = 2;
+        v.boardMe = mine;
+        size(2400, 1080);
+        frame(3);
+        shot("online_17_lobby_rank");
     }
 }
