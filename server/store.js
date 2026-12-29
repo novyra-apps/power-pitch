@@ -14,6 +14,21 @@ const WIN = 25;
 const LOSS = -15;
 const DRAW = 0;
 
+// the weekly league: three tiers, ten up, ten down, and the ends stay put
+const TIERS = 3;
+const PROMOTE = 10;
+const DEMOTE = 10;
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Monday 00:00 UTC of the week that holds this moment. */
+function weekStartOf(ms) {
+  const d = new Date(ms);
+  const day = (d.getUTCDay() + 6) % 7;         // 0 = Monday
+  d.setUTCDate(d.getUTCDate() - day);
+  d.setUTCHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
 /** What one phone earns for a match, from its own side of the score. */
 function deltaFor(goalsFor, goalsAgainst) {
   if (goalsFor > goalsAgainst) return WIN;
@@ -29,11 +44,13 @@ function applyFloor(points, delta) {
 function memoryStore() {
   const players = new Map();   // device_id -> player
   const counted = new Set();   // room codes already paid
+  const matches = [];          // { at, host, guest, g0, g1 }
+  const closed = new Set();    // week starts already closed
 
   function ensure(id, name) {
     let p = players.get(id);
     if (!p) {
-      p = { device_id: id, name: name || '', points: 0, wins: 0, losses: 0, draws: 0, played: 0 };
+      p = { device_id: id, name: name || '', points: 0, wins: 0, losses: 0, draws: 0, played: 0, tier: 0 };
       players.set(id, p);
     }
     if (name) p.name = name;
@@ -53,9 +70,10 @@ function memoryStore() {
 
   return {
     kind: 'memory',
-    async recordMatch(code, host, guest, g0, g1) {
+    async recordMatch(code, host, guest, g0, g1, nowMs) {
       if (counted.has(code)) return null;
       counted.add(code);
+      matches.push({ at: nowMs || Date.now(), host: host.id, guest: guest.id, g0, g1 });
       return {
         host: bump(host.id, host.name, g0, g1),
         guest: bump(guest.id, guest.name, g1, g0),
@@ -71,12 +89,84 @@ function memoryStore() {
         .slice(0, n)
         .map((p) => ({ ...p }));
     },
+    async league(deviceId, nowMs) {
+      return standings(players, matches, deviceId, nowMs || Date.now());
+    },
+    async closeWeek(nowMs) {
+      const start = weekStartOf(nowMs || Date.now());
+      if (closed.has(start)) return null;
+      closed.add(start);
+      return closeTiers(players, matches, start);
+    },
     async rankOf(id) {
       const all = [...players.values()].sort((a, b) => b.points - a.points || b.wins - a.wins || a.device_id.localeCompare(b.device_id));
       const i = all.findIndex((p) => p.device_id === id);
       return i < 0 ? null : { rank: i + 1, ...all[i] };
     },
   };
+}
+
+/**
+ * One week's table, per tier: the points a player collected in matches played inside the week.
+ * Only the online match points count, exactly the ones the relay pays.
+ */
+function standings(players, matches, deviceId, nowMs) {
+  const start = weekStartOf(nowMs);
+  const end = start + WEEK_MS;
+  const rows = [[], [], []];
+  const byId = new Map();
+  for (const p of players.values()) {
+    const r = { device_id: p.device_id, name: p.name, points: 0, wins: 0, losses: 0, played: 0 };
+    const tier = Math.max(0, Math.min(TIERS - 1, p.tier || 0));
+    rows[tier].push(r);
+    byId.set(p.device_id, r);
+  }
+  for (const m of matches) {
+    if (m.at < start || m.at >= end) continue;
+    const h = byId.get(m.host), g = byId.get(m.guest);
+    if (h) { h.points += deltaFor(m.g0, m.g1); h.played++; if (m.g0 > m.g1) h.wins++; else if (m.g0 < m.g1) h.losses++; }
+    if (g) { g.points += deltaFor(m.g1, m.g0); g.played++; if (m.g1 > m.g0) g.wins++; else if (m.g1 < m.g0) g.losses++; }
+  }
+  const out = rows.map((list, tier) => list
+    .sort((a, b) => b.points - a.points || b.wins - a.wins || a.device_id.localeCompare(b.device_id))
+    .map((r, i) => ({ rank: i + 1, ...r, tier })));
+  let me = null;
+  out.forEach((list, tier) => {
+    for (const r of list) {
+      if (r.device_id !== deviceId) continue;
+      me = { ...r, tier, canPromote: tier < TIERS - 1, canDemote: tier > 0 };
+      me.inPromotion = me.canPromote && r.rank <= PROMOTE;
+      me.inRelegation = me.canDemote && r.rank > list.length - DEMOTE;
+    }
+  });
+  return { weekStart: start, weekEnd: end, tiers: out, me };
+}
+
+/** Ten up, ten down. A player moves at most once, and the top and bottom tiers keep theirs. */
+function closeTiers(players, matches, weekStart) {
+  const week = standings(players, matches, '', weekStart + WEEK_MS - 1);
+  const moved = [];
+  const done = new Set();
+  for (let tier = 0; tier < TIERS; tier++) {
+    const list = week.tiers[tier];
+    if (tier < TIERS - 1) {
+      for (const r of list.slice(0, PROMOTE)) {
+        if (done.has(r.device_id)) continue;
+        const p = players.get(r.device_id);
+        if (!p) continue;
+        p.tier = tier + 1; done.add(r.device_id); moved.push({ id: r.device_id, from: tier, to: tier + 1, why: 'up' });
+      }
+    }
+    if (tier > 0) {
+      for (const r of list.slice(Math.max(0, list.length - DEMOTE))) {
+        if (done.has(r.device_id)) continue;
+        const p = players.get(r.device_id);
+        if (!p) continue;
+        p.tier = tier - 1; done.add(r.device_id); moved.push({ id: r.device_id, from: tier, to: tier - 1, why: 'down' });
+      }
+    }
+  }
+  return { weekStart, moved };
 }
 
 function pgStore(connectionString) {
@@ -107,6 +197,76 @@ function pgStore(connectionString) {
 
   return {
     kind: 'postgres',
+    async league(deviceId, nowMs) {
+      const start = weekStartOf(nowMs || Date.now());
+      const end = start + WEEK_MS;
+      const q = await pool.query(
+        `select p.device_id, p.name, p.tier,
+                coalesce(sum(case when m.host_device = p.device_id then m.points_host else m.points_guest end), 0)::int as points,
+                count(m.id)::int as played,
+                count(case when (m.host_device = p.device_id and m.goals_host > m.goals_guest)
+                            or (m.guest_device = p.device_id and m.goals_guest > m.goals_host) then 1 end)::int as wins
+         from player p
+         left join match m on (m.host_device = p.device_id or m.guest_device = p.device_id)
+                          and m.created_at >= to_timestamp($1 / 1000.0) and m.created_at < to_timestamp($2 / 1000.0)
+         group by p.device_id, p.name, p.tier`,
+        [start, end]
+      );
+      const tiers = [[], [], []];
+      for (const r of q.rows) {
+        const t = Math.max(0, Math.min(TIERS - 1, Number(r.tier) || 0));
+        tiers[t].push({ device_id: r.device_id, name: r.name, points: Number(r.points) || 0, wins: Number(r.wins) || 0, played: Number(r.played) || 0 });
+      }
+      const out = tiers.map((list, tier) => list
+        .sort((a, b) => b.points - a.points || b.wins - a.wins || a.device_id.localeCompare(b.device_id))
+        .map((r, i) => ({ rank: i + 1, ...r, tier })));
+      let me = null;
+      out.forEach((list, tier) => {
+        for (const r of list) {
+          if (r.device_id !== deviceId) continue;
+          me = { ...r, tier, canPromote: tier < TIERS - 1, canDemote: tier > 0 };
+          me.inPromotion = me.canPromote && r.rank <= PROMOTE;
+          me.inRelegation = me.canDemote && r.rank > list.length - DEMOTE;
+        }
+      });
+      return { weekStart: start, weekEnd: end, tiers: out, me };
+    },
+    async closeWeek(nowMs) {
+      const start = weekStartOf(nowMs || Date.now());
+      const client = await pool.connect();
+      try {
+        await client.query('begin');
+        const ins = await client.query('insert into league_week (week_start) values (to_timestamp($1 / 1000.0)::date) on conflict do nothing returning week_start', [start]);
+        if (ins.rowCount === 0) { await client.query('rollback'); return null; }
+        const week = await this.league('', start + WEEK_MS - 1);
+        const moved = [];
+        const done = new Set();
+        for (let tier = 0; tier < TIERS; tier++) {
+          const list = week.tiers[tier] || [];
+          if (tier < TIERS - 1) {
+            for (const r of list.slice(0, PROMOTE)) {
+              if (done.has(r.device_id)) continue;
+              await client.query('update player set tier = tier + 1, updated_at = now() where device_id = $1 and tier = $2', [r.device_id, tier]);
+              done.add(r.device_id); moved.push({ id: r.device_id, from: tier, to: tier + 1, why: 'up' });
+            }
+          }
+          if (tier > 0) {
+            for (const r of list.slice(Math.max(0, list.length - DEMOTE))) {
+              if (done.has(r.device_id)) continue;
+              await client.query('update player set tier = tier - 1, updated_at = now() where device_id = $1 and tier = $2', [r.device_id, tier]);
+              done.add(r.device_id); moved.push({ id: r.device_id, from: tier, to: tier - 1, why: 'down' });
+            }
+          }
+        }
+        await client.query('commit');
+        return { weekStart: start, moved };
+      } catch (e) {
+        try { await client.query('rollback'); } catch (ignored) { /* connection gone */ }
+        throw e;
+      } finally {
+        client.release();
+      }
+    },
     async recordMatch(code, host, guest, g0, g1) {
       const client = await pool.connect();
       try {
@@ -167,4 +327,4 @@ function makeStore(env) {
   }
 }
 
-module.exports = { WIN, LOSS, DRAW, deltaFor, applyFloor, memoryStore, pgStore, makeStore };
+module.exports = { WIN, LOSS, DRAW, TIERS, PROMOTE, DEMOTE, WEEK_MS, weekStartOf, standings, deltaFor, applyFloor, memoryStore, pgStore, makeStore };

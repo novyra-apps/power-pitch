@@ -26,3 +26,11 @@ create table if not exists match (
 );
 
 create index if not exists player_points_idx on player (points desc, wins desc);
+
+-- the weekly league: a tier per player, and one row per week that was closed
+alter table player add column if not exists tier smallint not null default 0;
+
+create table if not exists league_week (
+  week_start date primary key,               -- one row per closed week: a week is never closed twice
+  closed_at  timestamptz not null default now()
+);
