@@ -19,6 +19,7 @@ public class GameView extends View {
     Board.Row boardMe;
     String boardProblem = "";
     int boardPage;
+    boolean boardAsked;
 
     final Meta meta; final Sfx sfx; final Vibrator vib;
     int screen = S_MENU, tab = 0, selChar = 0; int oppIdx = 0;
@@ -33,6 +34,8 @@ public class GameView extends View {
     final RectF rf = new RectF(); final Path path = new Path();
     static class Btn { RectF r; Runnable a; Btn(RectF r, Runnable a) { this.r = r; this.a = a; } }
     List<Btn> btns = new ArrayList<Btn>(), liveBtns = new ArrayList<Btn>();
+    List<Pill> pills = new ArrayList<Pill>(), livePills = new ArrayList<Pill>();
+    boolean trophyOpensBoard;
     static class Part { float x, y, vx, vy, life, max, size; int c, kind; }
     List<Part> parts = new ArrayList<Part>(); Random rnd = new Random(3);
     float W, H;
@@ -184,16 +187,50 @@ public class GameView extends View {
         head(title, W - S2 * 0.045f, by + bh * 0.72f, S2 * 0.62f, S2 * 0.062f, PAPER, Paint.Align.RIGHT);
         currencyAt(S2 * 0.035f + bh + S2 * 0.022f, by, bh);
     }
+    /** One header pill: an icon, then a number that is measured, never squeezed into a fixed box. */
+    static class Pill { RectF r = new RectF(); float textW; String label = ""; }
+
+    /**
+     * The two header pills, sized by what they hold: an icon plus a measured number, a minimum
+     * width, and a padding on both ends. Nothing is clipped and nothing is a stretched box.
+     */
     void currencyAt(float x, float y, float bh) {
-        float pw = bh * 1.30f, ph = bh * 0.66f, py = y + (bh - ph) / 2f;
+        float ph = bh * 0.74f, py = y + (bh - ph) / 2f;
+        float pad = ph * 0.34f, iconR = ph * 0.25f, gap = ph * 0.26f;
+
+        // the coins: a coin, then the count
+        String coins = String.valueOf(meta.coins());
+        tp.setTypeface(tNum); tp.setFakeBoldText(true); tp.setTextSize(ph * 0.50f); tp.setTextAlign(Paint.Align.LEFT);
+        float tw = tp.measureText(coins);
+        float pw = Math.max(ph * 1.95f, pad + iconR * 2f + gap + tw + pad);
         sticker(x, py, pw, ph, GOLD, ph * 0.48f);
-        p.setColor(0xFFFFF6E3); c.drawCircle(x + ph * 0.50f, py + ph * 0.5f, ph * 0.26f, p);
-        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(2f, ph * 0.05f)); p.setColor(0xFFB98A12); c.drawCircle(x + ph * 0.50f, py + ph * 0.5f, ph * 0.26f, p); p.setStyle(Paint.Style.FILL);
-        num(String.valueOf(meta.coins()), x + pw * 0.30f, py + ph * 0.70f, ph * 0.52f, INK, Paint.Align.CENTER);
-        float x2 = x + pw + bh * 0.14f;
-        sticker(x2, py, pw, ph, CANDY, ph * 0.48f);
-        icon(5, x2 + ph * 0.50f, py + ph * 0.5f, ph * 0.26f, 0xFFFFF6E3);
-        num(String.valueOf(meta.trophies()), x2 + pw * 0.30f, py + ph * 0.70f, ph * 0.52f, 0xFFFFF6E3, Paint.Align.CENTER);
+        float ccx = x + pad + iconR;
+        // a coin, not a dot: a filled disc, a dark rim and an inner ring
+        p.setColor(0xFFFFE9A8); c.drawCircle(ccx, py + ph * 0.5f, iconR, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(Math.max(2f, ph * 0.055f)); p.setColor(0xFF9A6B00);
+        c.drawCircle(ccx, py + ph * 0.5f, iconR, p);
+        p.setStrokeWidth(Math.max(1.5f, ph * 0.030f)); c.drawCircle(ccx, py + ph * 0.5f, iconR * 0.58f, p);
+        p.setStyle(Paint.Style.FILL);
+        tp.setColor(INK); c.drawText(coins, ccx + iconR + gap, py + ph * 0.5f + ph * 0.18f, tp);
+        tp.setFakeBoldText(false); tp.setTypeface(tBody);
+        Pill coinPill = new Pill(); coinPill.r.set(x, py, x + pw, py + ph); coinPill.textW = tw; coinPill.label = coins;
+        pills.add(coinPill);
+
+        // the cup: the way into the online table, with the player's rank once it is known
+        String rank = (trophyOpensBoard && boardMe != null && boardMe.rank > 0) ? String.valueOf(boardMe.rank) : "";
+        tp.setTypeface(tNum); tp.setFakeBoldText(true); tp.setTextSize(ph * 0.50f); tp.setTextAlign(Paint.Align.LEFT);
+        float rw = rank.isEmpty() ? 0f : tp.measureText(rank);
+        float pw2 = Math.max(ph * 1.30f, pad + iconR * 2f + (rank.isEmpty() ? 0f : gap + rw) + pad);
+        float x2 = x + pw + bh * 0.12f;
+        sticker(x2, py, pw2, ph, CANDY, ph * 0.48f);
+        icon(5, x2 + pad + iconR, py + ph * 0.5f, iconR, 0xFFFFF6E3);
+        if (!rank.isEmpty()) { tp.setColor(0xFFFFF6E3); c.drawText(rank, x2 + pad + iconR * 2f + gap, py + ph * 0.5f + ph * 0.18f, tp); }
+        tp.setFakeBoldText(false); tp.setTypeface(tBody);
+        Pill cupPill = new Pill(); cupPill.r.set(x2, py, x2 + pw2, py + ph); cupPill.textW = rw; cupPill.label = rank;
+        pills.add(cupPill);
+        if (trophyOpensBoard) {
+            btns.add(new Btn(new RectF(cupPill.r), new Runnable() { public void run() { click(new Runnable() { public void run() { openBoard(); } }); } }));
+        }
     }
     void currency() {
         float S2 = S();
@@ -222,6 +259,7 @@ public class GameView extends View {
             }
         }
         btns = new ArrayList<Btn>();
+        pills = new ArrayList<Pill>();
         if (toastT > 0) toastT -= dt;
         for (int i = parts.size() - 1; i >= 0; i--) { Part q = parts.get(i); q.life -= dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vy += (q.kind == 2 ? 500 : 120) * dt; if (q.life <= 0) parts.remove(i); }
         switch (screen) {
@@ -233,7 +271,7 @@ public class GameView extends View {
         }
         if (toastT > 0) { float sz = fit(toast, W * 0.6f, S() * 0.075f); tp.setTextSize(sz); float tw = tp.measureText(toast) + 40; panel(W / 2 - tw / 2, H * 0.80f, tw, sz * 1.9f, 0xF2F1EADA); text(toast, W / 2, H * 0.80f + sz * 1.35f, sz, TEXT, Paint.Align.CENTER); }
         boolean inMatch = screen == S_MATCH; sfx.setTrack(inMatch ? 1 : 0); boolean cw = inMatch && !paused && !tutorial; if (cw != crowdOn) { crowdOn = cw; sfx.setCrowd(cw); }
-        liveBtns = btns; invalidate();
+        liveBtns = btns; livePills = pills; invalidate();
     }
 
     // ---------------- MENU ----------------
@@ -1149,6 +1187,7 @@ public class GameView extends View {
     }
 
     void openBoard() {
+        boardAsked = true;
         screen = S_BOARD;
         boardRows = null; boardMe = null; boardProblem = ""; boardPage = 0;
         Board.fetch(Board.urlFor(NetConfig.server(meta), meta.deviceId()), new Board.Cb() {
@@ -1850,13 +1889,24 @@ public class GameView extends View {
     }
 
     void leaveOnline() {
+        boardAsked = false;
         if (net != null) net.leave();
         isOnlineMatch = false; ctrlTeam = 0;
         screen = S_MENU;
     }
 
     void drawOnlineLobby() {
-        bg(); header("اللعب أونلاين", new Runnable() { public void run() { leaveOnline(); } });
+        bg();
+        // in the room the cup is the way into the table, and it carries the player's rank
+        trophyOpensBoard = true;
+        header("اللعب أونلاين", new Runnable() { public void run() { leaveOnline(); } });
+        trophyOpensBoard = false;
+        if (!boardAsked) { boardAsked = true; Board.fetch(Board.urlFor(NetConfig.server(meta), meta.deviceId()), new Board.Cb() {
+            public void onBoard(java.util.List<Board.Row> rows, Board.Row me, String problem) {
+                boardRows = rows; boardMe = me; boardProblem = problem == null ? "" : problem;
+                postInvalidate();
+            }
+        }); }
         float S2 = S(), M = S2 * 0.06f, w = W - 2 * M, y = S2 * 0.185f;
         final OnlineSession o = session();
         int st = o.state;
