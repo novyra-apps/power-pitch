@@ -2040,7 +2040,8 @@ public class GameView extends View {
         // the card is only as tall as what it holds: no empty band under a card with no button
         boolean actionRow = (st == OnlineSession.WAITING && o.host) || st == OnlineSession.CONNECTING
                 || (st == OnlineSession.READY && o.host && o.peerReady) || st == OnlineSession.PLAYING;
-        float h = (pick || !actionRow) ? S2 * 0.40f : S2 * 0.52f;
+        boolean hostWaiting = st == OnlineSession.WAITING && o.host;
+        float h = (pick || !actionRow) ? S2 * 0.40f : hostWaiting ? S2 * 0.58f : S2 * 0.52f;
         card(M, y, w, h, CARD);
 
         line("بين أي هاتفين في العالم · عبر خادم مجاني", W / 2, y + S2 * 0.070f, w * 0.90f, S2 * 0.034f, MUTED, Paint.Align.CENTER);
@@ -2049,12 +2050,12 @@ public class GameView extends View {
 
         boolean codeShown = !o.roomCode.isEmpty() && !pick && st != OnlineSession.DEAD;
         if (codeShown) {
-            line("كود الغرفة — أعطه لصاحبك", W / 2, y + S2 * 0.205f, w * 0.7f, S2 * 0.027f, MUTED, Paint.Align.CENTER);
+            line(o.host ? "كود الغرفة — أعطه لصاحبك" : "الغرفة اللي انضميت إلها", W / 2, y + S2 * 0.205f, w * 0.8f, S2 * 0.027f, MUTED, Paint.Align.CENTER);
             float cw2 = S2 * 0.34f, ch2 = S2 * 0.092f;
             sticker(W / 2 - cw2 / 2, y + S2 * 0.222f, cw2, ch2, 0xFFFFF1CE, ch2 * 0.30f);
             num(o.roomCode, W / 2, y + S2 * 0.222f + ch2 * 0.74f, ch2 * 0.60f, INK, Paint.Align.CENTER);
             if (!o.peerName.isEmpty()) {
-                line("الخصم: " + o.peerName, W / 2, y + S2 * 0.352f, w * 0.80f, S2 * 0.026f, MUTED, Paint.Align.CENTER);
+                line("الخصم: " + o.peerName, W / 2, y + S2 * 0.345f, w * 0.80f, S2 * 0.026f, MUTED, Paint.Align.CENTER);
             }
         }
 
@@ -2079,12 +2080,18 @@ public class GameView extends View {
                 } }); }
             });
         } else if (st == OnlineSession.WAITING && o.host) {
-            line("خصمك يفتح اللعبة ويختار «الانضمام بكود» ثم يكتب الكود", W / 2, ry - S2 * 0.040f, w * 0.86f, S2 * 0.027f, MUTED, Paint.Align.CENTER);
+            line("خصمك يفتح اللعبة ويختار «الانضمام بكود» ثم يكتب الكود", W / 2, ry - S2 * 0.034f, w * 0.86f, S2 * 0.025f, MUTED, Paint.Align.CENTER);
             button("إلغاء الغرفة", W / 2 - bw / 2, ry, bw, bh, CARD2, new Runnable() {
                 public void run() { click(new Runnable() { public void run() { if (net != null) net.leave(); } }); }
             });
+        } else if (!o.host && st == OnlineSession.WAITING && o.hostMissing()) {
+            line("الغرفة موجودة بس صاحبها مش متصل. تأكد إنه فاتح اللعبة، أو اطلب منه كود جديد.", W / 2, ry + bh * 0.60f, w * 0.90f, S2 * 0.026f, CANDY, Paint.Align.CENTER);
         } else if (st == OnlineSession.CONNECTING) {
             line("لحظة...", W / 2, ry + bh * 0.60f, w * 0.6f, S2 * 0.030f, MUTED, Paint.Align.CENTER);
+        } else if (st == OnlineSession.READY && o.host && !o.peerReady && o.peerSetupStalled()) {
+            // the guest is in the room but never sent its team: say what is wrong instead of
+            // showing a start button that will not come
+            line("الخصم متصل، بس ما وصل تجهيز فريقه. تأكد إنه التطبيق عند الاتنين نفس النسخة.", W / 2, ry + bh * 0.60f, w * 0.90f, S2 * 0.026f, CANDY, Paint.Align.CENTER);
         } else if (st == OnlineSession.READY && o.host && o.peerReady) {
             button("بدء المباراة ⚽", W / 2 - w * 0.31f, ry, w * 0.62f, bh, ACCENT, new Runnable() {
                 public void run() { click(new Runnable() { public void run() { startOnlineMatch(); } }); }

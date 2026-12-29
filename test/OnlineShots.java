@@ -163,6 +163,12 @@ public class OnlineShots {
         }
     }
 
+    static void setReadyAt(OnlineSession s, long v) throws Exception {
+        java.lang.reflect.Field f = OnlineSession.class.getDeclaredField("readyAt");
+        f.setAccessible(true);
+        f.setLong(s, v);
+    }
+
     void frame(int n) { for (int i = 0; i < n; i++) { v.lastNs -= 16_000_000L; v.onDraw(cv); } }
 
     void shot(String name) throws Exception {
@@ -187,6 +193,21 @@ public class OnlineShots {
         net.state = OnlineSession.IDLE;
         frame(3);
         shot("online_1_idle");
+
+        // the guest is in the room but never sent its team: the host is told why, not left waiting
+        net.state = OnlineSession.READY;
+        net.peerReady = false;
+        net.peerName = "سامي";
+        net.roomCode = "K7M2QX";
+        setReadyAt(net, System.currentTimeMillis() - 6000);
+        frame(3);
+        assertTrue("a stalled host is told why", net.peerSetupStalled());
+        shot("online_22_host_stalled");
+        setReadyAt(net, 0);
+        net.peerReady = true;
+        net.state = OnlineSession.IDLE;
+        net.peerName = "";
+        net.roomCode = "";
         assertTrue("the lobby draws buttons in the idle state", hasButton(""));
 
         net.state = OnlineSession.CONNECTING;

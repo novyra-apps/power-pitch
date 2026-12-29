@@ -33,6 +33,9 @@ public final class OnlineSession {
 
     public static final int IDLE = 0, CONNECTING = 1, WAITING = 2, READY = 3, PLAYING = 4, OVER = 5, DEAD = 6, VOID = 7;
 
+    /** How long a host waits for the guest's team before the screen says what is missing. */
+    static final long PEER_SETUP_WAIT_MS = 5000;
+
     /** How far ahead of the host's tick the guest's input is aimed. 8 ticks = 133 ms. */
     static final int INPUT_DELAY = 8;
     /** Fingerprints are compared this often, in ticks (60 ticks = one second). */
@@ -58,6 +61,12 @@ public final class OnlineSession {
     private String url = "";
     private Ui ui;
     private Meta meta;
+    /** When this session first reached READY, 0 while it has not. */
+    private long readyAt;
+    /** The room a guest asked to join, kept so a different code from the relay is refused. */
+    private String askedCode = "";
+    /** When the relay put this phone in a room, 0 before that. */
+    private long joinedAt;
     private final ConcurrentLinkedQueue<String> inbox = new ConcurrentLinkedQueue<String>();
 
     // the settings the relay handed out
@@ -105,6 +114,22 @@ public final class OnlineSession {
     public Sim sim() { return sim; }
     public Sim shadow() { return shadow; }
     public boolean isGuest() { return !host; }
+
+    /**
+     * True when the host has been waiting on the guest's team for longer than any healthy
+     * handshake takes. The screen says so instead of leaving a start button that never appears.
+     */
+    /**
+     * True when a guest is in a room the host never showed up for, usually because the free
+     * relay slept and the room outlived its host. The screen says so instead of waiting.
+     */
+    public boolean hostMissing() {
+        return !host && state == WAITING && !peerPresent && joinedAt > 0 && now() - joinedAt > PEER_SETUP_WAIT_MS;
+    }
+
+    public boolean peerSetupStalled() {
+        return host && state == READY && !peerReady && readyAt > 0 && now() - readyAt > PEER_SETUP_WAIT_MS;
+    }
     public boolean verified() { return mismatchRun == 0 && state != VOID; }
 
     /** What the relay paid for the match: the delta and the new total, once both phones agreed. */
@@ -142,6 +167,7 @@ public final class OnlineSession {
         host = false;
         myName = name == null ? "الضيف" : name;
         roomCode = code == null ? "" : code.trim().toUpperCase();
+        askedCode = roomCode;
         url = serverUrl;
         state = CONNECTING;
         link = new RelayLink(url, roomCode, false, myName);
@@ -153,6 +179,8 @@ public final class OnlineSession {
     private void reset() {
         state = IDLE;
         roomCode = "";
+        askedCode = "";
+        joinedAt = 0;
         peerName = "";
         problem = "";
         peerPresent = false;
@@ -252,6 +280,13 @@ public final class OnlineSession {
     public void tick(float dt) {
         drain();
         long now = now();
+
+        if (state == READY) {
+            if (!host) ensureTeamSent();
+            if (readyAt == 0) readyAt = now;
+        } else {
+            readyAt = 0;
+        }
 
         if (state == PLAYING && !reconnecting) {
             if (now - lastHeardAt > PEER_SILENCE_MS) { voidMatch("انقطع الاتصال بالخصم"); return; }
@@ -480,7 +515,18 @@ public final class OnlineSession {
 
     private void handle(String line) {
         if (line.startsWith("#ROOM ")) {
-            roomCode = line.substring(6).trim();
+            String code = line.substring(6).trim();
+            // A guest asked for one room. If the relay answers with a different code it did not
+            // put this phone in that room, and pretending otherwise hides a join that failed.
+            if (!host && !askedCode.isEmpty() && !askedCode.equalsIgnoreCase(code)) {
+                problem = "الغرفة " + askedCode + " مش موجودة أو انتهت. تأكد من الكود عند صاحبك.";
+                state = DEAD;
+                notifyProblem(problem);
+                notifyState();
+                return;
+            }
+            roomCode = code;
+            joinedAt = now();
             if (state == CONNECTING) state = WAITING;
             reconnecting = false;
             notifyState();
@@ -508,7 +554,7 @@ public final class OnlineSession {
             } else {
                 peerPresent = true;
                 send(NetCodec.hello(host, myName));
-                if (state == WAITING) state = READY;
+                if (state == WAITING) { state = READY; readyAt = now(); }
                 ensureTeamSent();
                 notifyState();
             }
@@ -552,7 +598,7 @@ public final class OnlineSession {
                 }
                 peerName = NetCodec.dirty(f[3]);
                 peerPresent = true;
-                if (state == WAITING) state = READY;
+                if (state == WAITING) { state = READY; readyAt = now(); }
                 ensureTeamSent();
                 notifyState();
             }
@@ -674,6 +720,8 @@ public final class OnlineSession {
 
     /** The guest hands the host its squad once, as soon as there is somebody to send it to. */
     private void ensureTeamSent() {
+        // Sent once, and retried on every tick while it has not gone out: a guest that reaches
+        // READY before its profile is ready must not leave the host waiting forever.
         if (host || myTeam != null || meta == null) return;
         Sim tmp = new Sim(1L, Sim.Arena.of(0));
         meta.buildMyTeam(tmp, 1);
