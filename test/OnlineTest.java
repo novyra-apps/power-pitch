@@ -228,6 +228,12 @@ public class OnlineTest {
         check(p.host.state == OnlineSession.OVER, "the host reached full time (state " + p.host.state + ")");
         pump(p.host, p.guest, 60, 10);
         check(p.guest.state == OnlineSession.OVER, "the guest was told the match is over (state " + p.guest.state + ")");
+        pump(p.host, p.guest, 40, 10);
+        check(p.host.pointsKnown, "the winner was paid (note: " + p.host.pointsNote + ")");
+        check(p.host.pointsDelta == 25, "a win is +25 (" + p.host.pointsDelta + ")");
+        check(p.guest.pointsKnown, "the loser was counted too (note: " + p.guest.pointsNote + ")");
+        check(p.guest.pointsDelta == -15, "a loss is -15 (" + p.guest.pointsDelta + ")");
+        check(p.guest.pointsTotal >= 0, "the total never goes below zero (" + p.guest.pointsTotal + ")");
         check(p.guest.sim() != null && p.guest.sim().over, "the guest's picture is marked finished");
         check(p.guest.sim() != null && p.guest.sim().t[0].goals == 2 && p.guest.sim().t[1].goals == 1, "the final score reached the guest");
         p.host.leave(); p.guest.leave();
