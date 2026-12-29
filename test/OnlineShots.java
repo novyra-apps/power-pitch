@@ -62,6 +62,14 @@ public class OnlineShots {
         }
     }
 
+    /** The lobby's bottom row is the gear and one action: no second back button down there. */
+    void bottomRowIsTwo(String where) {
+        float band = v.getHeight() - v.getHeight() * 0.14f;
+        int n = 0;
+        for (GameView.Btn b : v.liveBtns) if (b.r.top >= band) n++;
+        assertEquals(where + ": the bottom row holds two buttons", 2, n);
+    }
+
     @Test public void noButtonOverlapsAtAnySize() throws Exception {
         setup();
         int[][] sizes = {{2400, 1080}, {1080, 1920}, {1600, 900}, {1280, 720}, {1440, 3200}};
@@ -79,6 +87,7 @@ public class OnlineShots {
                 net.peerReady = st == OnlineSession.READY;
                 frame(2);
                 noOverlap(sz[0] + "x" + sz[1] + " state " + st);
+                bottomRowIsTwo(sz[0] + "x" + sz[1] + " state " + st);
             }
             java.util.List<Board.Row> rows = new java.util.ArrayList<Board.Row>();
             for (int i = 1; i <= 12; i++) { Board.Row r = new Board.Row(); r.rank = i; r.points = 200 - i; r.name = "لاعب " + i; rows.add(r); }
