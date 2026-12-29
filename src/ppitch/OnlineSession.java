@@ -192,6 +192,7 @@ public final class OnlineSession {
         Sim s = new Sim(matchSeed, Sim.Arena.of(matchArena));
         meta.buildMyTeam(s, 0);
         NetCodec.applyTeam(s, 1, peerTeam);
+        noPowers(s);          // an online match has no abilities: both phones must show the same pitch
         s.matchLen = matchLen;
         s.extraLen = matchLen >= 150 ? 45f : 30f;
         s.userTarget = 0; s.mods = 0;
@@ -302,6 +303,18 @@ public final class OnlineSession {
                 notifyState();
                 if (ui != null) ui.onMatchEnd(sim.t[0].goals, sim.t[1].goals);
                 return;
+            }
+        }
+    }
+
+    /** Online there is no ability row: the two phones must show one and the same pitch. */
+    static void noPowers(Sim s) {
+        if (s == null) return;
+        for (int ti = 0; ti < 2; ti++) {
+            if (s.t[ti] == null || s.t[ti].powers == null) continue;
+            for (int i = 0; i < s.t[ti].powers.length; i++) {
+                s.t[ti].powers[i] = -1;
+                if (s.t[ti].uses != null && i < s.t[ti].uses.length) s.t[ti].uses[i] = 0;
             }
         }
     }
@@ -666,6 +679,7 @@ public final class OnlineSession {
             sh.userTarget = 0; sh.mods = 0;
             sh.keeperCtl = kctl == 1; sh.keeperMode = kmode;
             sh.netCtrl = true;
+            noPowers(sh);
             sh.kickoff(0);
             shadow = sh;
 
@@ -676,6 +690,7 @@ public final class OnlineSession {
             pic.matchLen = len;
             pic.extraLen = len >= 150 ? 45f : 30f;
             pic.keeperCtl = kctl == 1; pic.keeperMode = kmode;
+            noPowers(pic);
             pic.kickoff(0);
             sim = pic;
 
