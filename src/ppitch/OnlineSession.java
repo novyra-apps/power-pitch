@@ -212,14 +212,12 @@ public final class OnlineSession {
         int guard = 0;
         while (acc >= NetCodec.TICK && guard++ < 6) {
             acc -= NetCodec.TICK;
+            // a button the host pressed since the last frame queued its event here, and step()
+            // clears the list on entry: forward those before stepping or the guest never hears them
+            forwardEvents();
             sim.step(NetCodec.TICK);
             frameNo++;
-            if (!sim.events.isEmpty()) {
-                for (Sim.Ev e : new ArrayList<Sim.Ev>(sim.events)) {
-                    send("EV " + e.type + " " + e.team + " " + e.arg);
-                    if (ui != null) ui.onEvent(e);
-                }
-            }
+            forwardEvents();
             if (frameNo % 3 == 0) send(NetCodec.frame(sim)); // 20 Hz
             if (sim.over) {
                 send("END " + sim.t[0].goals + " " + sim.t[1].goals);
@@ -229,6 +227,16 @@ public final class OnlineSession {
                 return;
             }
         }
+    }
+
+    /** Sends whatever the simulation has queued, and empties the queue so nothing goes twice. */
+    private void forwardEvents() {
+        if (sim == null || sim.events.isEmpty()) return;
+        for (Sim.Ev e : new ArrayList<Sim.Ev>(sim.events)) {
+            send("EV " + e.type + " " + e.team + " " + e.arg);
+            if (ui != null) ui.onEvent(e);
+        }
+        sim.events.clear();
     }
 
     private void guestTick(float dt) {

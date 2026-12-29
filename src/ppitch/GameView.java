@@ -1966,7 +1966,15 @@ public class GameView extends View {
         for (int i = liveBtns.size() - 1; i >= 0; i--) { Btn b = liveBtns.get(i); if (b.r.contains(x, y)) { b.a.run(); return true; } }
         return false;
     }
-    void drainEvents() { for (Sim.Ev ev : sim.events) handleEvent(ev); }
+    void drainEvents() {
+        if (isOnlineMatch) {
+            // the session owns the event queue online: it plays them locally and forwards them,
+            // so touching them here would double every sound on the host
+            if (guestSide()) sim.events.clear();
+            return;
+        }
+        for (Sim.Ev ev : sim.events) handleEvent(ev);
+    }
     void down(int id, float x, float y) {
         if (screen != S_MATCH) { hitButtons(x, y); return; }
         if (sim != null && !paused && replaying(sim)) { sim.pause = Math.min(sim.pause, 0.7f); rep = null; return; }
