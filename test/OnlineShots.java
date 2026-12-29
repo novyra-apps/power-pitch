@@ -67,7 +67,23 @@ public class OnlineShots {
         float band = v.getHeight() - v.getHeight() * 0.14f;
         int n = 0;
         for (GameView.Btn b : v.liveBtns) if (b.r.top >= band) n++;
-        assertEquals(where + ": the bottom row holds two buttons", 2, n);
+        assertEquals(where + ": the bottom row holds three buttons", 3, n);
+    }
+
+    /** A week with a full table, for the screens that show one. */
+    League.Week week() {
+        League.Week wk = new League.Week();
+        wk.endsInSeconds = 3 * 86400 + 5 * 3600;
+        for (int i = 1; i <= 12; i++) {
+            League.Row r = new League.Row();
+            r.rank = i; r.points = 200 - i * 9; r.tier = 1; r.wins = 6; r.name = "لاعب " + i;
+            wk.players.add(r);
+        }
+        League.Row me = new League.Row();
+        me.rank = 11; me.points = 44; me.tier = 1; me.wins = 2;
+        wk.me = me;
+        wk.meInRelegation = true;
+        return wk;
     }
 
     /** A header pill holds its content: the number fits with room to spare, and it stays a pill. */
@@ -113,6 +129,12 @@ public class OnlineShots {
             v.screen = GameView.S_BOARD;
             frame(2);
             noOverlap(sz[0] + "x" + sz[1] + " board");
+
+            League.Week wk = week();
+            v.week = wk; v.weekPage = 0;
+            v.screen = GameView.S_WEEK;
+            frame(2);
+            noOverlap(sz[0] + "x" + sz[1] + " week");
         }
     }
 
@@ -262,5 +284,21 @@ public class OnlineShots {
         size(2400, 1080);
         frame(3);
         shot("online_17_lobby_rank");
+
+        // the weekly league: a full table, an empty one, and a server that did not answer
+        v.week = week(); v.weekPage = 0;
+        v.screen = GameView.S_WEEK;
+        frame(3);
+        shot("online_18_week");
+
+        v.week = new League.Week();
+        frame(3);
+        shot("online_19_week_empty");
+
+        League.Week down = new League.Week();
+        down.problem = "ما وصلنا للخادم — جرّب مرة تانية بعد شوي";
+        v.week = down;
+        frame(3);
+        shot("online_20_week_error");
     }
 }

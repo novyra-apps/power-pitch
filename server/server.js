@@ -164,6 +164,7 @@ const server = http.createServer((req, res) => {
         weekEnd: w.weekEnd,
         endsInSeconds: Math.max(0, Math.round((w.weekEnd - Date.now()) / 1000)),
         tiers: w.tiers.map((list) => list.map(shape)),
+        players: w.tiers.reduce((all, list) => all.concat(list.map(shape)), []),
         me: w.me ? { ...shape(w.me), inPromotion: !!w.me.inPromotion, inRelegation: !!w.me.inRelegation } : null,
       }));
     }).catch((e) => {
