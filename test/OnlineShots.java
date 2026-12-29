@@ -86,6 +86,27 @@ public class OnlineShots {
         return wk;
     }
 
+    /**
+     * The same twelve players one week later: the week just turned, so nobody has played yet.
+     * This is what the relay actually answers after the close — the table and the banner arrive
+     * together, in one response, never one without the other.
+     */
+    League.Week weekNew() {
+        League.Week wk = new League.Week();
+        wk.weekStart = 1799020800000L;
+        wk.endsInSeconds = 6 * 86400 + 23 * 3600;
+        for (int i = 1; i <= 12; i++) {
+            League.Row r = new League.Row();
+            r.rank = i; r.points = 0; r.tier = 1; r.wins = 0; r.played = 0; r.name = "لاعب " + i;
+            wk.players.add(r);
+        }
+        League.Row me = new League.Row();
+        me.rank = 12; me.points = 0; me.tier = 1; me.wins = 0; me.played = 0;
+        wk.me = me;
+        wk.meInRelegation = true;
+        return wk;
+    }
+
     /** A header pill holds its content: the number fits with room to spare, and it stays a pill. */
     void pillsAreClean(String where) {
         assertEquals(where + ": the header has two pills", 2, v.livePills.size());
@@ -135,7 +156,7 @@ public class OnlineShots {
             v.screen = GameView.S_WEEK;
             frame(2);
             noOverlap(sz[0] + "x" + sz[1] + " week");
-            v.weekRolled = true;
+            v.week = weekNew(); v.weekRolled = true;
             frame(2);
             noOverlap(sz[0] + "x" + sz[1] + " week after the turn");
             v.weekRolled = false;
@@ -299,9 +320,10 @@ public class OnlineShots {
         frame(3);
         shot("online_19_week_empty");
 
-        // the week turned while the screen was open: the table is new, and the screen says so
-        v.week = week(); v.weekPage = 0; v.weekRolled = true;
+        // the week turned while the screen was open: the banner and the new table arrive together
+        v.week = weekNew(); v.weekPage = 0; v.weekRolled = true;
         frame(3);
+        assertTrue("the rolled table is the new week, not the old numbers", v.week.players.get(0).points == 0);
         shot("online_21_week_rolled");
         v.weekRolled = false;
 
