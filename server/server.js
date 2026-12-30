@@ -201,7 +201,6 @@ const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_PAYLOAD }
 
 wss.on('connection', (ws) => {
   ws.isAlive = true;
-  ws.on('pong', () => { ws.isAlive = true; });
   ws.msgs = 0;
   ws.window = Date.now();
 
@@ -313,7 +312,6 @@ setInterval(closeFinishedWeek, 60 * 60 * 1000);
 const janitor = setInterval(() => {
   const now = Date.now();
   for (const ws of wss.clients) {
-    if (ws.isAlive === false) { ws.terminate(); continue; }
     ws.isAlive = false;
     try { ws.ping(); } catch (e) { /* ignore */ }
   }
@@ -328,7 +326,6 @@ const janitor = setInterval(() => {
       console.log(`[${code}] room closed`);
     }
   }
-}, 30000);
 
 server.listen(PORT, () => {
   console.log(`power-pitch relay listening on :${PORT} (ws path /ws)`);

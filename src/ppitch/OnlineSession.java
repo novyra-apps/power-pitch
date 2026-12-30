@@ -40,8 +40,6 @@ public final class OnlineSession {
     static final int INPUT_DELAY = 8;
     /** Fingerprints are compared this often, in ticks (60 ticks = one second). */
     static final int HASH_EVERY = 120;
-    private static final int RECONNECT_TRIES = 4;
-    private static final long RECONNECT_GAP_MS = 2500;
     private static final long PEER_SILENCE_MS = 6000;
     private static final long FIRST_INPUT_MS = 4000;
     private static final int MAX_SHADOW_LAG = 360;
