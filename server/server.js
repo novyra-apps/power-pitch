@@ -123,6 +123,8 @@ async function settle(room) {
   const h = room.host, g = room.guest;
   if (!h || !g || !h.result || !g.result || h.paid || g.paid) return;
   if (!h.device || !g.device) { console.log(`[${room.code}] result without a device id, not counted`); return; }
+  // one phone cannot play itself for points: both seats must be a different phone
+  if (h.device === g.device) { console.log(`[${room.code}] both seats are the same phone, not counted`); return; }
   const same = h.result.g0 === g.result.g0 && h.result.g1 === g.result.g1;
   if (!same) {
     console.log(`[${room.code}] the two phones disagree (${h.result.g0}-${h.result.g1} vs ${g.result.g0}-${g.result.g1}), not counted`);

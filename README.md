@@ -140,8 +140,11 @@ the rest of the game is untouched.
 **Tests.**
 
 ```bash
+# Never point an automated test at the deployed relay: it writes real rows into the
+# leaderboard and the weekly league. Start a relay on localhost and pass it with -Drelay.
+
 # the relay on its own
-cd server && npm install && npm test        # 12 checks
+cd server && npm install && npm test        # 15 checks
 
 # two phones, one match, over a relay on localhost
 PORT=8787 node server/server.js &

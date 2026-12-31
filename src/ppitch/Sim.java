@@ -653,9 +653,9 @@ public class Sim {
 
     public boolean usePower(int team, int slot) {
         Team tm = t[team]; if (slot < 0 || slot > 3 || tm.powers[slot] < 0 || tm.cd[slot] > 0 || tm.uses[slot] <= 0 || pause > 0 || over) return false;
-        if (netCtrl) return false;
         if (team == 0 && userPowersOff) return false;
-        if (team == 0 && !abilitiesUnlocked()) return false;
+        // a goal opens the abilities; online both seats are a player, so both wait for their own
+        if (!abilitiesUnlocked(team) && (team == 0 || netCtrl)) return false;
         int id = tm.powers[slot]; int lv = tm.powerLvl[id];
         float scale = 1f + 0.1f * (lv - 1); float cd = 5f;
         float dur = P_DUR[id] * scale;

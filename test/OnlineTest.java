@@ -113,6 +113,7 @@ public class OnlineTest {
 
     static class Pair {
         Meta meta = new Meta(new Meta.MemKV());
+        Meta metaB = new Meta(new Meta.MemKV());   // the guest is a second phone, with its own device id
         OnlineSession host = new OnlineSession();
         OnlineSession guest = new OnlineSession();
         Rec hRec = new Rec(), gRec = new Rec();
@@ -130,7 +131,7 @@ public class OnlineTest {
         if (p.host.roomCode.isEmpty()) return null;
         p.code = p.host.roomCode;
 
-        p.guest.bind(p.gRec, p.meta);
+        p.guest.bind(p.gRec, p.metaB);
         p.guest.join(URL, p.code, "الضيف");
         pump(p.host, p.guest, 400, 10);
         check(p.host.state == OnlineSession.READY, "host sees the guest arrive");

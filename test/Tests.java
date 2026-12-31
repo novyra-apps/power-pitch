@@ -342,8 +342,8 @@ public class Tests {
         // v0.42: FPS readout, match speed, extra cameras, full pause menu
         {
             Meta mv = new Meta(new Meta.MemKV());
-            check(mv.fpsOn(), "the frames readout starts on");
-            mv.toggleFps(); check(!mv.fpsOn(), "the readout can be switched off");
+            check(!mv.fpsOn(), "the frames readout starts off");
+            mv.toggleFps(); check(mv.fpsOn(), "the readout can be switched on");
             check(mv.speed() == 1 && Math.abs(mv.speedMul() - 1f) < 1e-4f, "match speed starts normal");
             mv.setSpeed(0); check(mv.speedMul() < 1f, "slower speed scales the clock down");
             mv.setSpeed(2); check(mv.speedMul() > 1f, "faster speed scales the clock up");

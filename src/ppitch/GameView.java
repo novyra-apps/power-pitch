@@ -1782,8 +1782,8 @@ public class GameView extends View {
         boolean dribReady = s.active != null && s.active.dribCd <= 0;
         ctlCircleC(drX(), drY(), drR(), "مراوغة", drR() * 0.38f, dribReady ? ORANGE : 0xFFBDB3C9, canDrib);
         Sim.Team mine = s.t[ctrlTeam];
-        // no ability row online: the host and the guest see the same screen, and neither has powers
-        for (int i = 0; !isOnlineMatch && i < 4; i++) {
+        // the ability row is the same offline and online: both phones get the same powers over the wire
+        for (int i = 0; i < 4; i++) {
             int id = mine.powers[i]; if (id < 0) continue;
             float x = pbxS()[i], y = H - S() * 0.52f, r = pr();
             boolean locked = !s.abilitiesUnlocked(ctrlTeam);
@@ -1806,7 +1806,7 @@ public class GameView extends View {
             head(pn, pcx, pcy - fs * 0.05f, ptw - fs * 0.7f, fs, INK, Paint.Align.CENTER);
             if (locked) padlock(x, y - r * 0.06f, r * 0.34f);
         }
-        if (!isOnlineMatch && !s.abilitiesUnlocked(ctrlTeam)) line("تُفتح بعد أول هدف", Math.min(W * 0.5f, pbxS()[3] + pr() * 1.1f), H - S() * 0.52f + pr() * 2.35f, S() * 0.30f, S() * 0.021f, CHALK_D, Paint.Align.CENTER);
+        if (!s.abilitiesUnlocked(ctrlTeam)) line("تُفتح بعد أول هدف", Math.min(W * 0.5f, pbxS()[3] + pr() * 1.1f), H - S() * 0.52f + pr() * 2.35f, S() * 0.30f, S() * 0.021f, CHALK_D, Paint.Align.CENTER);
     }
     /** Small padlock: the ability is still locked this match. */
     void padlock(float x, float y, float r) {
