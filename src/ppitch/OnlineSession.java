@@ -105,6 +105,9 @@ public final class OnlineSession {
     private final TreeMap<Integer, Long> peerHash = new TreeMap<Integer, Long>();
 
     private final StringBuilder ackBuf = new StringBuilder();
+    /** The host's last few hundred steps, so a guest that lost its socket can catch up instead of voiding. */
+    private final java.util.ArrayDeque<String> ackLog = new java.util.ArrayDeque<String>();
+    private static final int ACK_LOG_MAX = 900;
     private int ackN;
     private int mismatchRun;
     private float acc;
@@ -117,6 +120,8 @@ public final class OnlineSession {
     private long lastFrameAt;
     private long lastHeardAt;
     private long peerMissingAt;
+    /** While a guest is catching up after a reconnect, a lag is expected and is not a failed match. */
+    private long resyncUntil;
     private long playStartedAt;
     private NetCodec.Snap snapA, snapB;
     private long snapAAt, snapBAt;
@@ -209,6 +214,7 @@ public final class OnlineSession {
         peerPresent = false;
         peerMissingAt = 0;
         reconnecting = false;
+        resyncUntil = 0;
         reconnectLeft = 0;
         nextReconnectAt = 0;
         haveCfg = false;
@@ -393,9 +399,11 @@ public final class OnlineSession {
             sim.netMoveY = in[1];
             // the referee replays this exact tick: these are the numbers that were stepped, not newer ones.
             // they are collected and sent once per frame, so a match never floods the link
-            ackBuf.append(' ').append(tick).append(' ').append(round2(hx)).append(' ').append(round2(hy))
-                  .append(' ').append(round2(in[0])).append(' ').append(round2(in[1]))
-                  .append(' ').append(ha).append(' ').append(ma);
+            String entry = tick + " " + round2(hx) + " " + round2(hy) + " " + round2(in[0]) + " " + round2(in[1])
+                    + " " + ha + " " + ma;
+            ackBuf.append(' ').append(entry);
+            ackLog.addLast(entry);
+            while (ackLog.size() > ACK_LOG_MAX) ackLog.removeFirst();
             ackN++;
             forwardEvents();
             sim.step(NetCodec.TICK);
@@ -455,7 +463,7 @@ public final class OnlineSession {
         // 3. the referee: replay the same ticks with the same inputs
         replayShadow(12);
 
-        if (peerTick - tick > MAX_SHADOW_LAG) voidMatch("تعذّر التحقق من المباراة");
+        if (!reconnecting && now() > resyncUntil && peerTick - tick > MAX_SHADOW_LAG) voidMatch("تعذّر التحقق من المباراة");
     }
 
     private void replayShadow(int maxSteps) {
@@ -594,6 +602,7 @@ public final class OnlineSession {
             roomCode = code;
             joinedAt = now();
             lastHeardAt = now();
+            if (!host && state == PLAYING) { resyncUntil = now() + 15000; send("RESYNC " + tick); }
             if (state == CONNECTING) state = WAITING;
             if (reconnecting) {
                 reconnecting = false;
@@ -728,6 +737,40 @@ public final class OnlineSession {
             if (f.length >= 4) peerIn.put(parseInt(f[1]), new float[]{clampStick(parseF(f[2])), clampStick(parseF(f[3]))});
             return;
         }
+        if (line.startsWith("RESYNC ")) {
+            if (!host) return;
+            int from = parseInt(line.substring(7).trim());
+            ArrayList<String> out = new ArrayList<String>();
+            for (String e : ackLog) {
+                int t = parseInt(e.substring(0, Math.max(0, e.indexOf(' '))));
+                if (t >= from) out.add(e);
+            }
+            for (int i = 0; i < out.size(); i += 100) {
+                int n = Math.min(100, out.size() - i);
+                StringBuilder sb = new StringBuilder("RA ").append(n);
+                for (int j = 0; j < n; j++) sb.append(' ').append(out.get(i + j));
+                send(sb.toString());
+            }
+            return;
+        }
+
+        if (line.startsWith("RA ")) {
+            if (host) return;
+            String[] f = line.split(" ");
+            if (f.length < 3) return;
+            int n = parseInt(f[1]);
+            int idx = 2;
+            for (int i = 0; i < n && idx + 6 < f.length; i++, idx += 7) {
+                int t = parseInt(f[idx]);
+                applied.put(t, new Ack(parseF(f[idx + 1]), parseF(f[idx + 2]), parseF(f[idx + 3]),
+                                       parseF(f[idx + 4]), parseInt(f[idx + 5]), parseInt(f[idx + 6])));
+                if (t > peerTick) peerTick = t;
+            }
+            replayShadow(20000);
+            resyncUntil = 0;
+            return;
+        }
+
         if (line.startsWith("ACT ")) {
             if (!host) return;
             String[] f = line.split(" ");
