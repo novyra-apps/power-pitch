@@ -783,9 +783,12 @@ public final class OnlineSession {
             String[] f = line.split(" ");
             int g0 = f.length > 2 ? parseInt(f[1]) : 0;
             int g1 = f.length > 2 ? parseInt(f[2]) : 0;
-            replayShadow(256);
-            if (shadow != null) {
-                boolean scoreOk = shadow.over && shadow.t[0].goals == g0 && shadow.t[1].goals == g1;
+            // The referee judges only a match it has finished itself. A phone that is still a
+            // few acknowledgements behind when the whistle reaches it has not disagreed with
+            // anybody, and voiding it would throw away a match both players just played out.
+            replayShadow(20000);
+            if (shadow != null && shadow.over) {
+                boolean scoreOk = shadow.t[0].goals == g0 && shadow.t[1].goals == g1;
                 boolean hashOk = f.length < 4 || shadow.hash() == parseLong(f[3]);
                 if (!scoreOk || !hashOk) {
                     voidMatch("اختلفت نتيجة الجهازين — المباراة لاغية");

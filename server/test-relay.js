@@ -96,7 +96,20 @@ async function main() {
     const again = await next(host, 'peer');
     check(again && again.state === 'back', 'a dropped guest can take the same seat back');
 
-    host.close(); guest2.close(); third.close(); wrong.close(); early.close();
+    // a phone that lost its network without closing the socket still holds the old seat here;
+    // the same phone coming back with its token must get the room back, not a second room
+    let hostClosed = null;
+    host.on('close', (c, why) => { hostClosed = c; });
+    const host2 = await open();
+    send(host2, { t: 'join', role: 'host', room: code, name: 'المستضيف', token: room.token });
+    const same = await next(host2, 'room');
+    check(same && same.code === code, 'a host whose old socket is still open takes its room back (' + (same && same.code) + ')');
+    check(same && same.token === room.token, 'and keeps the same token');
+    await new Promise((r) => setTimeout(r, 300));
+    check(hostClosed === 1000, 'the stale socket is closed, not left to forward the match (' + hostClosed + ')');
+    host2.close();
+
+    guest2.close(); third.close(); wrong.close(); early.close();
   } finally {
     server.kill();
   }

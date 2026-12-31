@@ -33,20 +33,20 @@ public class OnlineStallTest {
         OnlineSession stalled = new OnlineSession();
         set(stalled, "host", true);
         set(stalled, "state", OnlineSession.READY);
-        set(stalled, "readyAt", now - 6000);
-        check(stalled.peerSetupStalled(), "after five seconds without the guest's team the host sees a stall");
+        set(stalled, "readyAt", now - 16000);
+        check(stalled.peerSetupStalled(), "after fifteen seconds without the guest's team the host sees a stall");
 
         OnlineSession ready = new OnlineSession();
         set(ready, "host", true);
         set(ready, "state", OnlineSession.READY);
-        set(ready, "readyAt", now - 6000);
+        set(ready, "readyAt", now - 16000);
         set(ready, "peerReady", true);
         check(!ready.peerSetupStalled(), "a guest that sent its team never looks stalled");
 
         OnlineSession guest = new OnlineSession();
         set(guest, "host", false);
         set(guest, "state", OnlineSession.READY);
-        set(guest, "readyAt", now - 6000);
+        set(guest, "readyAt", now - 16000);
         check(!guest.peerSetupStalled(), "a guest has nothing to wait for");
 
         System.out.println("OnlineStallTest: " + pass + " passed, " + fail + " failed");

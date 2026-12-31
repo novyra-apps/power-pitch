@@ -3,7 +3,7 @@
 لعبة كرة قدم أندرويد بدون إنترنت: مباريات سريعة ضد الكمبيوتر، تسديدات قوية، تصديات للحارس، كأس، دوري، وتحديات، بواجهة عربية.
 Offline Android football game: quick matches against the AI, power shots, keeper dives, a cup, a league and challenges, Arabic UI.
 
-**الإصدار الحالي / Current release:** v0.43 (versionCode 43) - 27 Dec 2026
+**الإصدار الحالي / Current release:** v0.58 (versionCode 58) - 1 Jan 2027
 
 ---
 
@@ -106,8 +106,8 @@ res/                       App icon (adaptive: background + foreground, every de
 ### Version
 | | |
 |---|---|
-| versionName | 0.33 |
-| versionCode | 33 |
+| versionName | 0.58 |
+| versionCode | 58 |
 | package | com.novyra.powerpitch |
 | minSdk / targetSdk | 24 / 34 |
 

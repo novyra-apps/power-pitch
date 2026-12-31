@@ -226,7 +226,11 @@ wss.on('connection', (ws) => {
         let room = null;
         if (typeof m.room === 'string' && typeof m.token === 'string') {
           const r = rooms.get(m.room.toUpperCase());
-          if (r && r.host && r.host.token === m.token && now - r.host.goneAt < RECONNECT_MS) {
+          // a phone that lost its network never says goodbye: its socket stays open on this
+          // side until TCP gives up, so a seat that still holds a socket is reconnectable too,
+          // as long as the phone brings the token it was given
+          const held = r && r.host && r.host.token === m.token;
+          if (held && (r.host.ws || now - r.host.goneAt < RECONNECT_MS)) {
             if (r.host.ws && r.host.ws !== ws) {
               try { r.host.ws.close(1000, 'superseded'); } catch (e) {}
             }
