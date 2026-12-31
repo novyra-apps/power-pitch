@@ -554,7 +554,19 @@ public final class OnlineSession {
         }
     }
 
+    /** The last thing the relay said, in a few words: what the online screen shows under the card. */
+    public String lastServerLine = "";
+
+    /** True while the socket to the relay is open, so the screen can say connected or not. */
+    public boolean socketOpen() { return link instanceof RelayLink && ((RelayLink) link).isOpen(); }
+
+    private static boolean noise(String line) {
+        return line.startsWith("FR ") || line.startsWith("A ") || line.startsWith("IN ")
+                || line.startsWith("ACT ") || line.startsWith("H ") || line.startsWith("EV ");
+    }
+
     private void handle(String line) {
+        if (!noise(line)) lastServerLine = line.length() > 42 ? line.substring(0, 42) + "…" : line;
         if (line.startsWith("#ROOM ")) {
             String code = line.substring(6).trim();
             // A host that comes back to a different room must be told: the code on the screen

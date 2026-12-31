@@ -2187,6 +2187,13 @@ public class GameView extends View {
                 if (getContext() instanceof MainActivity) ((MainActivity) getContext()).promptServerUrl(GameView.this);
             } }); }
         });
+        // a small line under the card: which relay this phone is talking to, whether the socket is
+        // open, and the last thing the relay said. It turns "nothing happened" into a visible fact.
+        String relay = NetConfig.server(meta).replace("wss://", "").replace("ws://", "").replace("/ws", "");
+        String diag = relay + " · " + (o.socketOpen() ? "متصل" : "منقطع")
+                + (o.lastServerLine.isEmpty() ? "" : " · " + o.lastServerLine);
+        line(diag, W / 2, y + h + S2 * 0.040f, w * 0.98f, S2 * 0.020f, MUTED, Paint.Align.CENTER);
+
         button("لوحة الصدارة", rowX, by2, boardW, bh2, CARD2, new Runnable() {
             public void run() { click(new Runnable() { public void run() { openBoard(); } }); }
         });
