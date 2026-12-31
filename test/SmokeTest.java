@@ -50,6 +50,10 @@ public class SmokeTest {
 
     @Test public void everyScreenAndFullMatch() {
         setup(); frame(3);
+        // v0.58: the game opens on the splash card, and a tap takes it to the first-run screen
+        assertEquals(GameView.S_SPLASH, v.screen);
+        shot("splash");
+        tapBtnAt(0.5f, 0.5f);
         assertEquals(GameView.S_WELCOME, v.screen);
         v.meta.setOnboarded(); v.screen = GameView.S_MENU; frame(2);
         assertEquals(GameView.S_MENU, v.screen);
