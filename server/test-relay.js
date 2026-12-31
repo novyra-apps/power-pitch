@@ -109,6 +109,13 @@ async function main() {
     check(hostClosed === 1000, 'the stale socket is closed, not left to forward the match (' + hostClosed + ')');
     host2.close();
 
+    // and the same for the guest: a phone that dropped off the network keeps its seat
+    const guest3 = await open();
+    send(guest3, { t: 'join', role: 'guest', room: code, name: 'الضيف', token: guestRoom.token });
+    const gseat = await next(guest3, 'room');
+    check(gseat && gseat.code === code, 'a guest whose old socket is still open takes its seat back (' + (gseat && gseat.code) + ')');
+    guest3.close();
+
     guest2.close(); third.close(); wrong.close(); early.close();
   } finally {
     server.kill();

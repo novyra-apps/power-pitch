@@ -252,7 +252,12 @@ wss.on('connection', (ws) => {
       const code = m.room.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
       const r = rooms.get(code);
       if (!r) { send(ws, { t: 'err', m: 'room not found' }); return; }
-      if (r.guest && r.guest.token === m.token && !r.guest.ws && now - r.guest.goneAt < RECONNECT_MS) {
+      // the same phone coming back with its token takes its seat, even while the socket it lost
+      // still looks open here: a phone that drops off the network never says goodbye
+      if (r.guest && r.guest.token === m.token && (r.guest.ws || now - r.guest.goneAt < RECONNECT_MS)) {
+        if (r.guest.ws && r.guest.ws !== ws) {
+          try { r.guest.ws.close(1000, 'superseded'); } catch (e) {}
+        }
         attach(ws, r, 'guest', name, m.token, false, device);
         return;
       }

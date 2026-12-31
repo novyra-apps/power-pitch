@@ -638,6 +638,17 @@ public final class OnlineSession {
         }
         if (line.startsWith("#ERR ")) {
             String m = line.substring(5).trim();
+            // the relay lost our seat (a socket it did not see die): take it back instead of
+            // leaving the screen on an error while the other phone waits for a ready that never comes
+            if (m.contains("join first") && link != null && link.canResume() && state != IDLE && state != DEAD) {
+                reconnecting = true;
+                reconnectLeft = RECONNECT_TRIES;
+                nextReconnectAt = now();
+                problem = "انقطع الاتصال، جارٍ إعادة المحاولة...";
+                notifyProblem(problem);
+                notifyState();
+                return;
+            }
             problem = translate(m);
             notifyProblem(problem);
             if (state == CONNECTING || state == WAITING) { state = DEAD; notifyState(); }

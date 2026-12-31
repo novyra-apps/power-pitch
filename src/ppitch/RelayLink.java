@@ -37,6 +37,8 @@ public final class RelayLink implements NetLink {
 
     private volatile boolean open;
     private volatile boolean closed;
+    /** True once the relay has answered our join with a room: nothing game-shaped may go out before it. */
+    private volatile boolean seated;
     private volatile int gen;          // bumps on every connect attempt, so a stale reader can't close a fresh link
     private Socket socket;
     private OutputStream out;
@@ -152,6 +154,7 @@ public final class RelayLink implements NetLink {
             s.setSoTimeout(READ_TIMEOUT_MS);
             if (myGen != gen) { closeQuietly(); return; }
             open = true;
+            seated = false;          // a fresh socket is not in a room until the relay says so
 
             startPinger(myGen);
             sendJson(joinJson());
@@ -268,6 +271,9 @@ public final class RelayLink implements NetLink {
             String tok = field(json, "token");
             String role = field(json, "role");
             if (code != null) {
+                boolean was = seated;
+                seated = true;
+                if (!was) flushPending();
                 rejoinRoom = code;
                 if (tok != null) rejoinToken = tok;
                 if (role != null) { /* the relay confirms our own seat */ }
@@ -290,6 +296,7 @@ public final class RelayLink implements NetLink {
             if (listener != null) listener.onMessage("#PEER " + (st == null ? "left" : st));
         } else if ("err".equals(t)) {
             String m = field(json, "m");
+            if (m != null && m.contains("join first")) seated = false;
             if (listener != null) listener.onMessage("#ERR " + (m == null ? "unknown" : m));
         }
     }
@@ -325,9 +332,27 @@ public final class RelayLink implements NetLink {
         return null;
     }
 
+    /** Messages written before the relay has seated us, sent the moment it does. */
+    private final java.util.ArrayDeque<String> pendingOut = new java.util.ArrayDeque<String>();
+
     @Override public void send(String line) {
         if (line == null) return;
+        // A message that leaves before the join is answered "join first" and lost, so it waits
+        // for the seat instead. Nothing the game sends is worth dropping.
+        if (!seated) {
+            synchronized (pendingOut) { if (pendingOut.size() < 64) pendingOut.add(line); }
+            return;
+        }
         sendJson("{\"t\":\"msg\",\"d\":" + quote(line) + "}");
+    }
+
+    private void flushPending() {
+        String line;
+        while (true) {
+            synchronized (pendingOut) { line = pendingOut.poll(); }
+            if (line == null) return;
+            sendJson("{\"t\":\"msg\",\"d\":" + quote(line) + "}");
+        }
     }
 
     private void sendJson(String json) {
