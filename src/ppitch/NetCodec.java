@@ -68,7 +68,7 @@ public final class NetCodec {
     /** No spaces or commas: the whole protocol splits on them. */
     static String clean(String s) {
         if (s == null) return "_";
-        String r = s.replace(' ', '_').replace(',', '_').replace(';', '_').replace('\n', '_');
+        String r = s.replace(' ', '_').replace(',', '_').replace(';', '_').replace('\n', '_').replace('\r', '_');
         return r.isEmpty() ? "_" : r;
     }
 
@@ -94,7 +94,8 @@ public final class NetCodec {
     }
 
     private static final int F_FROZEN = 1, F_GIANT = 2, F_BOOST = 4, F_SHIELD = 8,
-            F_STUN = 16, F_KICK = 32, F_SLIDE = 64, F_DIVE = 128;
+            F_STUN = 16, F_KICK = 32, F_SLIDE = 64, F_DIVE = 128,
+            F_TACKLE_CD = 256, F_DRIB_CD = 512;
 
     public static String frame(Sim s, int tick) {
         Snap k = new Snap();
@@ -119,6 +120,8 @@ public final class NetCodec {
                 if (p.kickT > 0) f |= F_KICK;
                 if (p.slideT > 0) f |= F_SLIDE;
                 if (p.diveT > 0) f |= F_DIVE;
+                if (p.tackleCd > 0) f |= F_TACKLE_CD;
+                if (p.dribCd > 0) f |= F_DRIB_CD;
                 k.flags[gi] = f;
                 k.runPh[gi] = ((int) (p.runPh * 10f)) % 1000;
                 k.diveDir[gi] = (int) Math.signum(p.diveDir);
@@ -267,7 +270,7 @@ public final class NetCodec {
     public static TeamSetup decodeTeam(String raw) {
         if (raw == null) return null;
         String[] f = raw.split(";");
-        if (f.length < 8) return null;
+        if (f.length < 9) return null;
         try {
             TeamSetup k = new TeamSetup();
             k.n = Integer.parseInt(f[0]);
@@ -340,6 +343,8 @@ public final class NetCodec {
                     p.kickT = (fl & F_KICK) != 0 ? 0.2f : 0f;
                     p.slideT = (fl & F_SLIDE) != 0 ? 0.3f : 0f;
                     p.diveT = (fl & F_DIVE) != 0 ? 0.4f : 0f;
+                    p.tackleCd = (fl & F_TACKLE_CD) != 0 ? 0.5f : 0f;
+                    p.dribCd = (fl & F_DRIB_CD) != 0 ? 0.5f : 0f;
                     p.runPh = b.runPh[gi] / 10f;
                     p.diveDir = b.diveDir[gi];
                 }

@@ -12,7 +12,7 @@ import java.util.List;
 import java.util.Random;
 
 public class GameView extends View {
-    static final int S_MENU = 0, S_LADDER = 1, S_SQUAD = 2, S_MISSIONS = 3, S_SETTINGS = 4, S_MATCH = 5, S_RESULT = 6, S_CHALS = 7, S_TUT = 8, S_CUP = 9, S_LEAGUE = 10, S_STATS = 11, S_WELCOME = 12, S_PRE = 13, S_AD = 14, S_ONLINE = 18, S_BOARD = 19, S_WEEK = 20;
+    static final int S_SPLASH = -1, S_MENU = 0, S_LADDER = 1, S_SQUAD = 2, S_MISSIONS = 3, S_SETTINGS = 4, S_MATCH = 5, S_RESULT = 6, S_CHALS = 7, S_TUT = 8, S_CUP = 9, S_LEAGUE = 10, S_STATS = 11, S_WELCOME = 12, S_PRE = 13, S_AD = 14, S_ONLINE = 18, S_BOARD = 19, S_WEEK = 20;
 
     // the weekly league: null means the request is still out
     League.Week week;
@@ -28,7 +28,7 @@ public class GameView extends View {
     boolean boardAsked;
 
     final Meta meta; final Sfx sfx; final Vibrator vib;
-    int screen = S_MENU, tab = 0, selChar = 0; int oppIdx = 0;
+    int screen = S_SPLASH, tab = 0, selChar = 0; int oppIdx = 0;
     int mode = 0, chalIdx = 0; // 0 = ladder match, 1 = challenge
     Sim sim; Meta.Result result; long lastNs; float acc; float anim;
     boolean paused, tutorial; int tutPage; String toast = ""; float toastT;
@@ -281,6 +281,7 @@ public class GameView extends View {
         if (toastT > 0) toastT -= dt;
         for (int i = parts.size() - 1; i >= 0; i--) { Part q = parts.get(i); q.life -= dt; q.x += q.vx * dt; q.y += q.vy * dt; q.vy += (q.kind == 2 ? 500 : 120) * dt; if (q.life <= 0) parts.remove(i); }
         switch (screen) {
+            case S_SPLASH: drawSplash(); break;
             case S_MENU: drawMenu(); break; case S_LADDER: drawLadder(); break; case S_SQUAD: drawSquad(); break;
             case S_MISSIONS: drawMissions(); break; case S_SETTINGS: drawSettings(); break; case S_CHALS: drawChals(); break;
             case S_TUT: drawTutScreen(); break; case S_CUP: drawCup(); break;
@@ -1911,6 +1912,41 @@ public class GameView extends View {
     }
 
 
+    // ---------------- SPLASH ANIMATION ----------------
+    float splashT;
+    void drawSplash() {
+        splashT += 0.016f;
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFF0D1B1E); c.drawRect(0, 0, W, H, p);
+        
+        p.setColor(0x4422C55E); c.drawCircle(W / 2, H / 2, Math.min(W, H) * (0.35f + 0.06f * (float)Math.sin(splashT * 3.5f)), p);
+
+        float bounce = (float)Math.abs(Math.sin(splashT * 4.5f)) * S() * 0.045f * Math.max(0f, 1f - splashT * 0.4f);
+        float scale = Math.min(1f, splashT * 1.6f);
+        
+        c.save();
+        c.translate(W / 2, H * 0.38f - bounce);
+        c.scale(scale, scale);
+        
+        p.setColor(0x55FFC53D); c.drawCircle(0, 0, S() * 0.13f, p);
+        card(-S() * 0.085f, -S() * 0.085f, S() * 0.17f, S() * 0.17f, CARD);
+        crest(0, 0, S() * 0.06f, meta.crest(), GOLD);
+        c.restore();
+
+        head("هاتريك", W / 2, H * 0.58f, W * 0.7f, S() * 0.095f, GOLD, Paint.Align.CENTER);
+        line("حماسة كرة القدم الاستراتيجية", W / 2, H * 0.66f, W * 0.8f, S() * 0.033f, CHALK_D, Paint.Align.CENTER);
+
+        if (splashT > 0.8f) {
+            int alpha = (int)(255 * (0.5f + 0.5f * (float)Math.sin(splashT * 6f)));
+            line("اضغط في أي مكان للبدء", W / 2, H * 0.82f, W * 0.6f, S() * 0.030f, 0x00FFFFFF | (Math.max(50, Math.min(255, alpha)) << 24), Paint.Align.CENTER);
+        }
+
+        if (splashT > 3.2f) {
+            screen = meta.onboarded() ? S_MENU : S_WELCOME;
+        }
+        postInvalidateDelayed(16);
+    }
+
     // ---------------- FIRST RUN ----------------
     void drawWelcome() {
         bg();
@@ -2265,6 +2301,13 @@ public class GameView extends View {
 
     // ---------------- INPUT ----------------
     @Override public boolean onTouchEvent(MotionEvent e) {
+        if (screen == S_SPLASH) {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                screen = meta.onboarded() ? S_MENU : S_WELCOME;
+                postInvalidate();
+            }
+            return true;
+        }
         int act = e.getActionMasked(); int idx = e.getActionIndex(); int id = e.getPointerId(idx);
         float x = e.getX(idx), y = e.getY(idx);
         if (act == MotionEvent.ACTION_DOWN || act == MotionEvent.ACTION_POINTER_DOWN) down(id, x, y);

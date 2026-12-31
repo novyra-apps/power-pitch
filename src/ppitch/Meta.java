@@ -164,7 +164,7 @@ public class Meta {
     public int autoTarget() { return kv.get("fpsAuto", 120) >= 120 ? 120 : 60; }
     public void setAutoTarget(int r) { kv.put("fpsAuto", r >= 120 ? 120 : 60); kv.commit(); }
     public int frameTarget() { int m = frameMode(); return m == 0 ? 120 : m == 1 ? 60 : autoTarget(); }
-    public boolean fpsOn() { return kv.get("fps", 0) == 1; }   // off by default: on from Settings only
+    public boolean fpsOn() { return kv.get("fps", 1) == 1; }
 
     /**
      * This phone's own id: made once, and it never leaves the phone except as the key its
@@ -596,6 +596,45 @@ public class Meta {
             if (pos <= 2 && division() > 0) { kv.put("div", division() - 1); r.extra += " · صعدت لـ" + divName(); }
             else if (pos >= LG_N - 1 && division() < 2) { kv.put("div", division() + 1); r.extra += " · هبطت لـ" + divName(); }
             if (r.chestTier >= 0) { int n = r.chestTier == 2 ? 6 : 3; r.chestCards = new int[n]; r.chestChars = new int[n]; Random rr = new Random(System.nanoTime()); for (int i = 0; i < n; i++) { int c = rr.nextInt(CHARS.length); r.chestChars[i] = c; kv.put("cd" + c, cards(c) + 1); } }
+        }
+        kv.put("trophies", Math.max(0, trophies() + r.trophyDelta)); kv.put("coins", coins() + r.coins);
+        kv.commit(); return r;
+    }
+
+    // ----- Knockout Tournament (بطولة الكأس) -----
+    public int tournStage() { return kv.get("tournStage", 0); } // 0: none, 1: quarter, 2: semi, 3: final
+    public int tournCups() { return kv.get("tournCups", 0); }
+    public void startTourn() { kv.put("tournStage", 1); kv.commit(); }
+    public String tournStageName() {
+        int st = tournStage();
+        return st == 1 ? "ربع النهائي" : st == 2 ? "نصف النهائي" : st == 3 ? "النهائي الكبير" : "خارج البطولة";
+    }
+    public Sim buildTournMatch(long seed) {
+        int oppIdx = (tournStage() * 3 + (int)(seed % 4)) % LADDER.length;
+        Sim s = buildMatch(oppIdx, seed);
+        s.t[1].aiLevel = Math.max(0.85f, s.t[1].aiLevel + 0.5f);
+        s.t[1].baseAi = s.t[1].aiLevel;
+        if (seed % 2 == 0) s.rainy = true; // 50% chance of rain in tournament matches
+        return s;
+    }
+    public Result finishTourn(Sim s) {
+        ensureDay(today());
+        Result r = new Result(); r.goalsFor = s.t[0].goals; r.goalsAgainst = s.t[1].goals; r.win = s.winner == 0; r.draw = s.winner == 2;
+        fillStats(r, s);
+        int st = tournStage();
+        if (r.win) {
+            r.coins = 60 * st; r.trophyDelta = 20 * st; r.extra = "تأهل في " + tournStageName();
+            if (st < 3) {
+                kv.put("tournStage", st + 1);
+            } else {
+                kv.put("tournStage", 0);
+                kv.put("tournCups", tournCups() + 1);
+                r.chestTier = 2; r.extra = "🏆 بطل الكأس الذهبي!"; r.trophyDelta += 100; r.coins += 500;
+                int n = 6; r.chestCards = new int[n]; r.chestChars = new int[n]; Random rr = new Random(System.nanoTime()); for (int i = 0; i < n; i++) { int c = rr.nextInt(CHARS.length); r.chestChars[i] = c; kv.put("cd" + c, cards(c) + 1); }
+            }
+        } else {
+            r.coins = 15; r.trophyDelta = -10; r.extra = "إقصاء من " + tournStageName();
+            kv.put("tournStage", 0);
         }
         kv.put("trophies", Math.max(0, trophies() + r.trophyDelta)); kv.put("coins", coins() + r.coins);
         kv.commit(); return r;

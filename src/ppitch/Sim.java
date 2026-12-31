@@ -76,7 +76,7 @@ public class Sim {
     public final Arena arena;
     public final Random rng;
     public float time, matchLen = 90f, extraLen = 30f;
-    public boolean keeperCtl; public int keeperMode = 1; public static final float DIVE_OFF = 10f; public int userTarget, mods; public boolean userPowersOff;
+    public boolean keeperCtl, rainy; public int keeperMode = 1; public static final float DIVE_OFF = 10f; public int userTarget, mods; public boolean userPowersOff;
     public float lastShotCharge;
     public boolean golden, over, kickoffPause, halfSent, halfBreak; public float pause, adaptT = 2f; public int lastScorer = -1;
     public int restartType, restartTeam; public float restartX, restartY;
@@ -191,7 +191,7 @@ public class Sim {
     public static float dist(float ax, float ay, float bx, float by) { float dx = ax - bx, dy = ay - by; return (float) Math.sqrt(dx * dx + dy * dy); }
     public boolean swapped; // sides change at half time
     boolean onLeft(int team) { return (team == 0) != swapped; }
-    float goalX(int team) { return onLeft(team) ? W : 0; } // goal team attacks
+    public float goalX(int team) { return onLeft(team) ? W : 0; } // goal team attacks
     float ownGoalX(int team) { return onLeft(team) ? 0 : W; }
     float dirOf(int team) { return onLeft(team) ? 1 : -1; }
 
@@ -222,7 +222,7 @@ public class Sim {
         for (int ti = 0; ti < 2; ti++) for (Player p : t[ti].p) {
             if (p.frozen > 0 || p.stun > 0) { p.vx *= 0.9f; p.vy *= 0.9f; }
             else if (ti == 0 && p == active && (!p.isKeeper() || (keeperCtl && keeperMode != 2))) userMove(p, dt);
-            else if (ti == 1 && netCtrl && p == netActive) netMove(p, dt);
+            else if (ti == 1 && netCtrl && p == netActive && (!p.isKeeper() || (keeperCtl && keeperMode != 2))) netMove(p, dt);
             else ai(p, dt);
         }
         if (t[1].aiLevel > 0 && !netCtrl) aiPowers(1, dt);
@@ -296,9 +296,18 @@ public class Sim {
     public Player netActive;
     public float netManualT;
 
-    /** The guest's man: whoever on team 1 is nearest the ball, or the carrier. */
+    /** The guest's man: keeper when keeperCtl threatens own goal, carrier, or outfielder nearest ball. */
     void chooseNetActive(float dt) {
         if (netManualT > 0) netManualT -= dt;
+        if (keeperCtl) {
+            Player k = t[1].p[GK];
+            float gx = ownGoalX(1), d = dirOf(1);
+            boolean need = ball.owner == k
+                    || (ball.owner != null && ball.owner.team == 0 && Math.abs(ball.owner.x - gx) < 27f)
+                    || (ball.owner == null && Math.abs(ball.x - gx) < 26f && ball.vx * d < -6f);
+            if (need && k.frozen <= 0) { netActive = k; netManualT = 0.6f; return; }
+            if (netActive == k) { netActive = null; netManualT = 0f; }
+        }
         if (ball.owner != null && ball.owner.team == 1 && !ball.owner.isKeeper()) { netActive = ball.owner; netManualT = 0.8f; return; }
         if (netManualT <= 0) {
             Player n = nearestToBall(1, true, null);
@@ -310,7 +319,10 @@ public class Sim {
 
     public boolean netTackle() {
         if (netActive == null) return false;
-        if (netActive.isKeeper()) return netDive(0);
+        if (netActive.isKeeper()) {
+            int dir = netMoveY > 0.25f ? 1 : netMoveY < -0.25f ? -1 : 0;
+            return netDive(dir);
+        }
         return tackle(netActive);
     }
 
@@ -641,6 +653,7 @@ public class Sim {
 
     public boolean usePower(int team, int slot) {
         Team tm = t[team]; if (slot < 0 || slot > 3 || tm.powers[slot] < 0 || tm.cd[slot] > 0 || tm.uses[slot] <= 0 || pause > 0 || over) return false;
+        if (netCtrl) return false;
         if (team == 0 && userPowersOff) return false;
         if (team == 0 && !abilitiesUnlocked()) return false;
         int id = tm.powers[slot]; int lv = tm.powerLvl[id];
@@ -729,7 +742,7 @@ public class Sim {
         // spin curves velocity
         if (Math.abs(b.spin) > 0.01f) { float ang = b.spin * 1.6f * dt; float c = (float) Math.cos(ang), s = (float) Math.sin(ang); float nx = b.vx * c - b.vy * s, ny = b.vx * s + b.vy * c; b.vx = nx; b.vy = ny; b.spin *= (1f - 0.55f * dt); }
         b.x += b.vx * dt; b.y += b.vy * dt;
-        float fr = (float) Math.exp(-arena.ballFric * dt); b.vx *= fr; b.vy *= fr;
+        float fr = (float) Math.exp(-arena.ballFric * (rainy ? 0.75f : 1f) * dt); b.vx *= fr; b.vy *= fr;
         // goal line: goal, corner or goal kick
         if (b.x <= 0.06f || b.x >= W - 0.06f) {
             if (Math.abs(b.y - GOAL_Y) <= GOAL_HALF && b.z <= 2.7f) { goal(b.x <= 0.06f ? 1 : 0); return; }
@@ -751,12 +764,13 @@ public class Sim {
             Player k = t[ti].p[GK]; float gx = ownGoalX(ti); float d = dirOf(ti);
             if (saveCheck.contains(k) || k.frozen > 1e8f) continue;
             boolean toward = b.vx * d < -10f;
-            float reach = 4.2f + k.keep * 0.35f + (k.shield > 0 ? 3f : 0f) + (ti == 0 && keeperMode == 2 && k.diveT > 0 && (b.y - k.y) * k.diveDir > 0 ? 3f : 0f);
+            boolean ctlK = (ti == 0 && k == active && keeperCtl) || (ti == 1 && netCtrl && k == netActive && keeperCtl);
+            float reach = 4.2f + k.keep * 0.35f + (k.shield > 0 ? 3f : 0f) + (ctlK && keeperMode == 2 && k.diveT > 0 && (b.y - k.y) * k.diveDir > 0 ? 3f : 0f);
             if (toward && b.z <= 3.2f && Math.abs(b.x - gx) < 16f && dist(k.x, k.y, b.x, b.y) < reach) {
                 saveCheck.add(k); if (ti == 0) saves0++; else saves1++;
                 float p = 0.3f + 0.06f * k.keep - 0.004f * sp; if (t[ti].boss > 0) p += 0.08f;
-                if (ti == 0 && k == active && keeperCtl && keeperMode == 2) { boolean ok = k.diveT > 0 && (b.y - k.y) * k.diveDir > 0; p = clamp(p + (ok ? 0.55f : (k.diveT > 0 ? -0.1f : 0f)), 0.1f, 0.95f); }
-                else if (ti == 0 && k == active && keeperCtl) { float cl = 1f - dist(k.x, k.y, b.x, b.y) / reach; p = clamp(0.3f + 0.6f * cl + (k.diveT > 0 ? 0.3f : 0f), 0.2f, 0.95f); }
+                if (ctlK && keeperMode == 2) { boolean ok = k.diveT > 0 && (b.y - k.y) * k.diveDir > 0; p = clamp(p + (ok ? 0.55f : (k.diveT > 0 ? -0.1f : 0f)), 0.1f, 0.95f); }
+                else if (ctlK) { float cl = 1f - dist(k.x, k.y, b.x, b.y) / reach; p = clamp(0.3f + 0.6f * cl + (k.diveT > 0 ? 0.3f : 0f), 0.2f, 0.95f); }
                 if (k.shield > 0) p = 1f; p = clamp(p, 0.1f, 0.95f);
                 if (b.lastTouch != null && b.lastTouch.team == ti) p = 1f;
                 if (rng.nextFloat() < p) { b.owner = k; b.lastTouch = k; k.aiT = 0.7f; b.vx = b.vy = 0; k.diveT = 0.9f; k.diveDir = b.y >= k.y ? 1 : -1; events.add(new Ev(E_SAVE, ti)); return; }

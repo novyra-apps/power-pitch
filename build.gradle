@@ -4,3 +4,17 @@
 plugins {
     id 'com.android.application' version '8.7.3' apply false
 }
+
+// Forward root-level assemble tasks to the :app module
+tasks.register('assembleDebug') {
+    group = 'build'
+    description = 'Assembles debug build of :app module.'
+    dependsOn ':app:assembleDebug'
+}
+
+tasks.register('assembleRelease') {
+    group = 'build'
+    description = 'Assembles release build of :app module.'
+    dependsOn ':app:assembleRelease'
+}
+

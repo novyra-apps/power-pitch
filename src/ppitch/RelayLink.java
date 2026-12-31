@@ -27,7 +27,7 @@ import javax.net.ssl.SSLSocketFactory;
  */
 public final class RelayLink implements NetLink {
 
-    private static final int HANDSHAKE_TIMEOUT_MS = 12000;
+    private static final int HANDSHAKE_TIMEOUT_MS = 45000;
     private static final int READ_TIMEOUT_MS = 0; // blocking read; the relay pings to prove liveness
 
     private final String url;
@@ -153,12 +153,38 @@ public final class RelayLink implements NetLink {
             if (myGen != gen) { closeQuietly(); return; }
             open = true;
 
+            startPinger(myGen);
             sendJson(joinJson());
             if (listener != null) listener.onOpen();
             readLoop(myGen);
         } catch (Exception e) {
             fail(myGen, "تعذر الوصول إلى خادم اللعب: " + shortMsg(e));
         }
+    }
+
+    private void startPinger(final int myGen) {
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                synchronized (RelayLink.this) {
+                    while (open && !closed && myGen == gen) {
+                        try {
+                            RelayLink.this.wait(15000);
+                        } catch (Exception e) {
+                            break;
+                        }
+                        if (open && !closed && myGen == gen) {
+                            try {
+                                sendJson("{\"t\":\"ping\"}");
+                            } catch (Exception e) {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }, "pp-pinger");
+        t.setDaemon(true);
+        t.start();
     }
 
     private String joinJson() {

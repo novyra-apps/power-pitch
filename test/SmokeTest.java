@@ -175,9 +175,10 @@ public class SmokeTest {
           v.sim.ball.owner = null; v.sim.ball.x = 99.4f; v.sim.ball.y = 18f; v.sim.ball.vx = 40f; v.sim.ball.vy = 0; v.sim.ball.lastTouch = v.sim.t[1].p[2];
           frame(2); assertTrue("corner restart", v.sim.restartType == Sim.R_CORNER); shot("restart_corner"); frame(30); }
         // v0.36: dribble button next to pass and shoot, abilities locked until the first goal
-        { shot("hud_abilities_locked");
+        { v.sim.pause = 0; v.sim.kickoffPause = false; v.sim.restartType = 0; v.sim.t[0].cd[0] = 0;
+          shot("hud_abilities_locked");
           int before = v.sim.userPowers; boolean lockedBlocked = v.sim.usePower(0, 0); assertFalse("abilities refuse before a goal", lockedBlocked);
-          v.sim.t[0].goals = 1; frame(3); shot("hud_abilities_unlocked");
+          v.sim.t[0].goals = 1; v.sim.pause = 0; v.sim.t[0].cd[0] = 0; frame(3); v.sim.pause = 0; v.sim.t[0].cd[0] = 0; shot("hud_abilities_unlocked");
           assertTrue("abilities open after a goal", v.sim.usePower(0, 0)); assertTrue(v.sim.userPowers > before);
           Sim.Player dr = v.sim.active;
           if (dr == null || dr.isKeeper()) { dr = v.sim.t[0].p[1]; v.sim.switchTo(dr); }

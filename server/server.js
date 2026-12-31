@@ -201,6 +201,7 @@ const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_PAYLOAD }
 
 wss.on('connection', (ws) => {
   ws.isAlive = true;
+  ws.on('pong', () => { ws.isAlive = true; ws.missedPongs = 0; });
   ws.msgs = 0;
   ws.window = Date.now();
 
@@ -225,7 +226,12 @@ wss.on('connection', (ws) => {
         let room = null;
         if (typeof m.room === 'string' && typeof m.token === 'string') {
           const r = rooms.get(m.room.toUpperCase());
-          if (r && r.host && r.host.token === m.token && !r.host.ws && now - r.host.goneAt < RECONNECT_MS) room = r;
+          if (r && r.host && r.host.token === m.token && now - r.host.goneAt < RECONNECT_MS) {
+            if (r.host.ws && r.host.ws !== ws) {
+              try { r.host.ws.close(1000, 'superseded'); } catch (e) {}
+            }
+            room = r;
+          }
         }
         if (room) { attach(ws, room, 'host', name, m.token, false, device); return; }
         const code = makeCode();
@@ -312,6 +318,14 @@ setInterval(closeFinishedWeek, 60 * 60 * 1000);
 const janitor = setInterval(() => {
   const now = Date.now();
   for (const ws of wss.clients) {
+    // A phone that is waiting in a room sends nothing for minutes. Without a ping from this
+    // side, the proxy in front of us drops the socket and the room looks abandoned.
+    if (ws.isAlive === false) {
+      ws.missedPongs = (ws.missedPongs || 0) + 1;
+      if (ws.missedPongs >= 2) { ws.terminate(); continue; }
+    } else {
+      ws.missedPongs = 0;
+    }
     ws.isAlive = false;
     try { ws.ping(); } catch (e) { /* ignore */ }
   }
@@ -326,6 +340,7 @@ const janitor = setInterval(() => {
       console.log(`[${code}] room closed`);
     }
   }
+}, 20000);
 
 server.listen(PORT, () => {
   console.log(`power-pitch relay listening on :${PORT} (ws path /ws)`);

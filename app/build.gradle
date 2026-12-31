@@ -65,14 +65,28 @@ tasks.register('engineTests', JavaExec) {
     group = 'verification'
     description = 'Runs the engine suite (ppitch.Tests).'
     mainClass.set('ppitch.Tests')
-    doFirst { classpath = tasks.named('testDebugUnitTest').get().classpath }
+    dependsOn 'compileDebugUnitTestJavaWithJavac'
+    doFirst {
+        classpath = files(
+            tasks.named('compileDebugJavaWithJavac').get().destinationDirectory,
+            tasks.named('compileDebugUnitTestJavaWithJavac').get().destinationDirectory,
+            tasks.named('testDebugUnitTest').get().classpath
+        )
+    }
 }
 
 tasks.register('leagueTests', JavaExec) {
     group = 'verification'
     description = 'Runs the league suite (ppitch.LeagueTest).'
     mainClass.set('ppitch.LeagueTest')
-    doFirst { classpath = tasks.named('testDebugUnitTest').get().classpath }
+    dependsOn 'compileDebugUnitTestJavaWithJavac'
+    doFirst {
+        classpath = files(
+            tasks.named('compileDebugJavaWithJavac').get().destinationDirectory,
+            tasks.named('compileDebugUnitTestJavaWithJavac').get().destinationDirectory,
+            tasks.named('testDebugUnitTest').get().classpath
+        )
+    }
 }
 
 tasks.matching { it.name == 'test' }.configureEach {
