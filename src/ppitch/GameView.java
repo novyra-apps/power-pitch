@@ -2048,8 +2048,26 @@ public class GameView extends View {
     }
 
     // ---------------- ONLINE ----------------
+    /**
+     * Android refuses a plain ws:// address in a release build, and the socket then fails
+     * without saying why. Say it on the screen instead of leaving a button that does nothing.
+     */
+    String addressProblem() {
+        String u = NetConfig.server(meta);
+        if (u == null || !u.startsWith("ws://")) return "";
+        boolean debuggable = false;
+        try {
+            debuggable = (getContext().getApplicationInfo().flags
+                    & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        } catch (Exception ignored) { }
+        if (debuggable) return "";
+        return "العنوان " + u + " مرفوض على الأجهزة — لازم wss://. امسح العنوان من ⚙ ليرجع الافتراضي.";
+    }
+
     /** Hosting: open a room and wait for the code to come back from the relay. */
     void startHosting() {
+        String bad = addressProblem();
+        if (!bad.isEmpty()) { say(bad); return; }
         session().host(NetConfig.server(meta), meta.teamName());
         say("جارٍ فتح غرفة...");
     }
@@ -2058,6 +2076,8 @@ public class GameView extends View {
     void startJoining(String code) {
         String c = code == null ? "" : code.trim().toUpperCase().replace(" ", "");
         if (c.length() < 4) { say("الكود قصير، لازم " + OnlineSession.codeLength() + " خانات"); return; }
+        String bad = addressProblem();
+        if (!bad.isEmpty()) { say(bad); return; }
         session().join(NetConfig.server(meta), c, meta.teamName());
         say("جارٍ الدخول للغرفة " + c + "...");
     }
