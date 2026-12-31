@@ -26,6 +26,7 @@ const { makeStore } = require('./store.js');
 const PORT = Number(process.env.PORT || 8080);
 const ROOM_TTL_MS = 5 * 60 * 1000;      // an idle room is forgotten after 5 minutes
 const RECONNECT_MS = 90 * 1000;         // a dropped seat can be taken back for 90 s
+const ABANDON_MS = 25 * 1000;           // a player who leaves a started match has this long to come back
 const MAX_PAYLOAD = 16 * 1024;          // one relayed game message, bytes
 const MAX_MSGS_PER_SEC = 300;           // per socket: 60 Hz ticks + 20 Hz state + input, with room for a burst
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no O/0/I/1: read over the phone
@@ -67,10 +68,15 @@ class Room {
     this.guest = null;
     this.config = makeConfig();
     this.started = false;
+    this.settled = false;
+    this.round = 0;              // a rematch in the same room is its own match, and its own payment
+    this.abandon = null;
     this.lastActive = Date.now();
     this.createdAt = Date.now();
   }
   seat(role) { return role === 'host' ? this.host : this.guest; }
+  /** The key a match is counted under: one room can hold several matches, never paying twice for one. */
+  key() { return this.round === 0 ? this.code : this.code + ':' + this.round; }
   setSeat(role, s) { if (role === 'host') this.host = s; else this.guest = s; }
   other(role) { return role === 'host' ? this.guest : this.host; }
   empty() { return !this.host && !this.guest; }
@@ -92,6 +98,39 @@ function dropSeat(room, role, why) {
   const peer = room.other(role);
   if (peer && peer.ws) send(peer.ws, { t: 'peer', state: 'left' });
   console.log(`[${room.code}] ${role} left (${why})`);
+  armAbandon(room);
+}
+
+/**
+ * A player who walks out of a started match loses it. The relay waits a little in case the phone
+ * only dropped off the network, then counts the match with the seat that stayed as the winner,
+ * so leaving is never cheaper than losing.
+ */
+function armAbandon(room) {
+  if (!room.started || room.settled) return;
+  if (room.abandon) { clearTimeout(room.abandon); room.abandon = null; }
+  room.abandon = setTimeout(() => {
+    room.abandon = null;
+    if (room.settled || !room.started) return;
+    const h = room.host, g = room.guest;
+    if (!h || !g) return;
+    if (h.ws && g.ws) return;                       // both are here: nothing was abandoned
+    if (!h.device || !g.device) return;
+    if (h.device === g.device) return;
+    const hostLeft = !h.ws;
+    const g0 = hostLeft ? 0 : 1, g1 = hostLeft ? 1 : 0;
+    store.recordMatch(room.key(), { id: h.device, name: h.name }, { id: g.device, name: g.name }, g0, g1)
+      .then((paid) => {
+        if (!paid) return;
+        room.settled = true;
+        const stay = hostLeft ? g : h;
+        const side = hostLeft ? paid.guest : paid.host;
+        if (stay && stay.ws) send(stay.ws, { t: 'points', ok: true, delta: side.delta, total: side.total, abandoned: true });
+        console.log(`[${room.code}] ${hostLeft ? 'host' : 'guest'} walked out: the match counts`);
+      })
+      .catch((e) => console.log(`[${room.code}] abandoned match not counted:`, e.message));
+  }, ABANDON_MS);
+  if (room.abandon.unref) room.abandon.unref();
 }
 
 function attach(ws, room, role, name, tok, isNew, device) {
@@ -99,6 +138,7 @@ function attach(ws, room, role, name, tok, isNew, device) {
     joinedAt: Date.now(), goneAt: 0, count: 0, window: 0, msgs: 0 };
   room.setSeat(role, seat);
   room.lastActive = Date.now();
+  if (room.abandon) { clearTimeout(room.abandon); room.abandon = null; }
   ws.room = room;
   ws.role = role;
   send(ws, { t: 'room', code: room.code, token: tok, role });
@@ -133,8 +173,9 @@ async function settle(room) {
     return;
   }
   h.paid = true; g.paid = true;
+  room.settled = true;
   try {
-    const paid = await store.recordMatch(room.code,
+    const paid = await store.recordMatch(room.key(),
       { id: h.device, name: h.name }, { id: g.device, name: g.name },
       h.result.g0, h.result.g1);
     if (!paid) return;
@@ -266,10 +307,28 @@ wss.on('connection', (ws) => {
       return;
     }
 
+    if (m.t === 'newmatch') {
+      const room = ws.room;
+      if (!room) { send(ws, { t: 'err', m: 'join first' }); return; }
+      if (!room.host || !room.guest) { send(ws, { t: 'err', m: 'nobody to play' }); return; }
+      room.round++;
+      room.config = makeConfig();
+      room.started = false;
+      room.settled = false;
+      if (room.abandon) { clearTimeout(room.abandon); room.abandon = null; }
+      for (const seat of [room.host, room.guest]) { seat.result = null; seat.paid = false; }
+      const cfg = { t: 'config', seed: room.config.seed, len: room.config.len, arena: room.config.arena };
+      send(room.host.ws, cfg);
+      send(room.guest.ws, cfg);
+      console.log(`[${room.code}] rematch ${room.round}: new settings sent`);
+      return;
+    }
+
     if (m.t === 'msg') {
       const room = ws.room;
       if (!room) { send(ws, { t: 'err', m: 'join first' }); return; }
       if (typeof m.d !== 'string' || m.d.length > MAX_PAYLOAD) { send(ws, { t: 'err', m: 'bad payload' }); return; }
+      if (m.d.startsWith('START ')) { room.started = true; room.settled = false; }
       const peer = room.other(ws.role);
       if (!peer || !peer.ws) { send(ws, { t: 'peer', state: 'left' }); return; }
       room.lastActive = Date.now();

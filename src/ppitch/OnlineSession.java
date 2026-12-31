@@ -49,8 +49,8 @@ public final class OnlineSession {
     private static final int RECONNECT_TRIES = 24;
     private static final long RECONNECT_GAP_MS = 5000;
     private static final long RECONNECT_WINDOW_MS = 95000;
-    private static final long PEER_SILENCE_MS = 20000;
-    private static final long PEER_RECONNECT_WAIT_MS = 25000;
+    private static final long PEER_SILENCE_MS = 90000;   // a phone on a train gets ninety seconds
+    private static final long PEER_RECONNECT_WAIT_MS = 90000;
     private static final long FIRST_INPUT_MS = 15000;
     private static final int MAX_SHADOW_LAG = 360;
 
@@ -159,6 +159,23 @@ public final class OnlineSession {
     }
     public boolean verified() { return mismatchRun == 0 && state != VOID; }
 
+    /** A rematch in the same room: each side asks, and the host opens the new match when both have. */
+    public boolean rematchMine, rematchPeer;
+
+    public void askRematch() {
+        if (state != OVER) return;
+        rematchMine = true;
+        send("REMATCH");
+        notifyState();
+        if (host && rematchPeer) requestNewMatch();
+    }
+
+    /** The relay hands out the new settings, so neither phone chooses the next match either. */
+    private void requestNewMatch() {
+        if (!(link instanceof RelayLink)) return;
+        try { ((RelayLink) link).control("{\"t\":\"newmatch\"}"); } catch (Exception ignored) { }
+    }
+
     /** What the relay paid for the match: the delta and the new total, once both phones agreed. */
     public boolean pointsKnown;
     public int pointsDelta, pointsTotal = -1;
@@ -262,6 +279,7 @@ public final class OnlineSession {
         if (!haveCfg) { problem = "لم تصل إعدادات المباراة من الخادم"; notifyProblem(problem); return; }
         if (peerTeam == null || !peerReady) { problem = "الخصم لسا ما جهّز فريقه"; notifyProblem(problem); return; }
 
+        rematchMine = false; rematchPeer = false;
         matchSeed = (int) (cfgSeed & 0x7FFFFFFFL);
         matchLen = cfgLen;
         matchArena = cfgArena;
@@ -620,6 +638,8 @@ public final class OnlineSession {
                 cfgArena = parseInt(f[2]);
                 haveCfg = true;
             }
+            // both players asked for another match and the relay answered: open it
+            if (host && rematchMine && rematchPeer) { rematchMine = false; rematchPeer = false; hostStart(); }
             notifyState();
             return;
         }
@@ -768,6 +788,14 @@ public final class OnlineSession {
             }
             replayShadow(20000);
             resyncUntil = 0;
+            return;
+        }
+
+        if (line.startsWith("REMATCH")) {
+            if (state != OVER) return;
+            rematchPeer = true;
+            notifyState();
+            if (host && rematchMine) requestNewMatch();
             return;
         }
 
@@ -944,6 +972,7 @@ public final class OnlineSession {
             pic.kickoff(0);
             sim = pic;
 
+            rematchMine = false; rematchPeer = false;
             tick = 0;
             peerTick = -1;
             state = PLAYING;

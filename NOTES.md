@@ -11,30 +11,27 @@ Written 1 Jan 2027, after the online lobby, reconnect and points work. Everythin
 - A guest that reconnected mid-match fell behind the host and voided a live match.
 - The pause menu's "leave without a reward" dropped the local match without telling the other phone.
 
+## Done since (0.63)
+- **Rematch in the same room.** The result screen's first button asks for another match; when both
+  have asked, the relay hands out new settings and the host opens it. Each rematch is counted as
+  its own match (the relay pays per round, never twice for one).
+- **Leaving a started match loses it.** The relay waits 25 s for the player to come back, then
+  counts the match with the seat that stayed as the winner (+25 / -15).
+- **Ninety seconds of silence mid-match** before a match is voided, so a phone on a train gets
+  ninety seconds instead of twenty.
+
 ## Still open — these are the ones that affect a real match
 
-1. **No rematch.** Every match needs a new room code: the result screen sends both players back
-   to the lobby, one of them opens a room and the other types the code again. A "rematch" that
-   keeps the room (new seed from the relay, same seats) is the single biggest comfort win.
-
-2. **The guest's input delay is fixed at eight ticks (133 ms).** The host plays with none. On a
+1. **The guest's input delay is fixed at eight ticks (133 ms).** The host plays with none. On a
    link with 100 ms round trip the guest feels its own moves late, and the two players are not
    playing quite the same game. An adaptive delay (from the measured round trip) would even it out.
+   Deferred: it needs measurements from real networks.
 
-3. **A quitter pays nothing.** Points are written only when both phones report the same score, so
-   leaving before the whistle avoids the loss. Either the relay should count an abandoned match
-   (it knows which seat went silent) or the client should send its own score when the opponent
-   disappears.
-
-4. **Only 20 s of silence is tolerated mid-match.** `PEER_SILENCE_MS` ends a match after twenty
-   seconds without a word from the other phone. A player on a train will lose the match and the
-   points rather than pause it.
-
-5. **The pause menu shows controls that do nothing online.** Game speed is ignored (the session
+2. **The pause menu shows controls that do nothing online.** Game speed is ignored (the session
    owns the clock) and the camera choice only affects the phone that changes it. Either hide them
    online or say so.
 
-6. **No way to share the code.** The host reads six characters out loud. A share sheet or a
+3. **No way to share the code.** The host reads six characters out loud. A share sheet or a
    copy button would remove the most common way a first match fails.
 
 ## Deliberate choices, not bugs

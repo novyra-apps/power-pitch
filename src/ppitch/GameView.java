@@ -1410,7 +1410,12 @@ public class GameView extends View {
         float S2 = S();
         float bh = S2 * 0.090f, bw = (cw - 2 * g - 2 * (S2 * 0.035f)) / 2f, by = cy + S2 * 0.470f;
         float bx = cx + S2 * 0.035f;
-        button("مباراة أونلاين جديدة", bx, by, bw, bh, ACCENT, new Runnable() { public void run() { click(new Runnable() { public void run() { isOnlineMatch = false; ctrlTeam = 0; screen = S_ONLINE; } }); } });
+        boolean asked = net != null && net.rematchMine;
+        boolean peerAsked = net != null && net.rematchPeer;
+        button(asked ? (peerAsked ? "مباراة تانية — جاهزة" : "بانتظار الخصم...") : (peerAsked ? "مباراة تانية ✓" : "مباراة تانية"),
+                bx, by, bw, bh, peerAsked ? TEAL : ACCENT, new Runnable() { public void run() { click(new Runnable() { public void run() {
+                    if (net != null) net.askRematch();
+                } }); } });
         button("القائمة", bx + bw + g, by, bw, bh, PAPER2, new Runnable() { public void run() { click(new Runnable() { public void run() { isOnlineMatch = false; ctrlTeam = 0; screen = S_MENU; } }); } });
     }
 
