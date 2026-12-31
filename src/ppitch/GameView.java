@@ -1885,7 +1885,13 @@ public class GameView extends View {
         button(Meta.CAM_NAMES[meta.cam()], rx + S2 * 0.026f, ry + rh * 0.16f, rw * 0.56f, rh * 0.68f, GOLD, new Runnable() { public void run() { click(new Runnable() { public void run() { meta.cycleCam(); } }); } });
         float bw = (rw - S2 * 0.020f) / 2f, bh = S2 * 0.088f, by = cy + ch - S2 * 0.128f;
         button("استئناف", rx + rw - bw, by, bw, bh, TEAL, new Runnable() { public void run() { click(new Runnable() { public void run() { paused = false; } }); } });
-        button("خروج بدون مكافأة", rx, by, bw, bh, CANDY, new Runnable() { public void run() { click(new Runnable() { public void run() { paused = false; sim = null; screen = mode == 1 ? S_CHALS : mode == 2 ? S_CUP : S_LADDER; } }); } });
+        button("خروج بدون مكافأة", rx, by, bw, bh, CANDY, new Runnable() { public void run() { click(new Runnable() { public void run() {
+            paused = false;
+            // leaving an online match must tell the other phone: dropping the local sim alone
+            // would leave the opponent waiting on a match that no longer has anybody in it
+            if (isOnlineMatch) { if (net != null) net.leave(); isOnlineMatch = false; ctrlTeam = 0; sim = null; screen = S_ONLINE; return; }
+            sim = null; screen = mode == 1 ? S_CHALS : mode == 2 ? S_CUP : S_LADDER;
+        } }); } });
     }
     // ---------------- PRE-MATCH GUIDE (separate screen, never overlays play) ----------------
     void drawTutScreen() {
