@@ -36,6 +36,9 @@ public final class OnlineSession {
     /** How long a host waits for the guest's team before the screen says what is missing. */
     static final long PEER_SETUP_WAIT_MS = 15000;
 
+    /** How long a guest waits for a host that dropped: the relay keeps the seat for 90 s. */
+    static final long HOST_WAIT_MS = 95000;
+
     /** How far ahead of the host's tick the guest's input is aimed. 8 ticks = 133 ms. */
     static final int INPUT_DELAY = 8;
     /** Fingerprints are compared this often, in ticks (60 ticks = one second). */
@@ -138,7 +141,12 @@ public final class OnlineSession {
      * relay slept and the room outlived its host. The screen says so instead of waiting.
      */
     public boolean hostMissing() {
-        return !host && state == WAITING && !peerPresent && joinedAt > 0 && now() - joinedAt > PEER_SETUP_WAIT_MS;
+        return !host && state == WAITING && !peerPresent && joinedAt > 0 && now() - joinedAt > HOST_WAIT_MS;
+    }
+
+    /** The relay says this room is not there any more: only then is a new code the answer. */
+    public boolean roomGone() {
+        return !host && (state == DEAD || problem.contains("ما في غرفة"));
     }
 
     public boolean peerSetupStalled() {
@@ -628,10 +636,7 @@ public final class OnlineSession {
                 if (problem.startsWith("انقطع اتصال الخصم")) { problem = ""; notifyProblem(""); }
                 send(NetCodec.hello(host, myName));
                 if (state == WAITING) { state = READY; readyAt = now(); }
-                if (!host && (state == WAITING || state == READY)) {
-                    ensureTeamSent();
-                    if (myTeam != null) { send("TEAM " + NetCodec.encodeTeam(myTeam)); send("RDY"); }
-                }
+                if (!host && (state == WAITING || state == READY)) sendTeamNow();
                 notifyState();
             }
             return;
@@ -690,7 +695,9 @@ public final class OnlineSession {
                 peerName = NetCodec.dirty(f[3]);
                 peerPresent = true;
                 if (state == WAITING) { state = READY; readyAt = now(); }
-                ensureTeamSent();
+                // every hello is answered with the squad: after a reconnect the host has thrown
+                // the old one away, and a guest that sends it once would leave it waiting forever
+                if (!host) sendTeamNow();
                 notifyState();
             }
             return;
@@ -827,6 +834,18 @@ public final class OnlineSession {
     }
 
     /** The guest hands the host its squad once, as soon as there is somebody to send it to. */
+    /** Hands the host this phone's squad, every time a fresh seat asks for it. */
+    private void sendTeamNow() {
+        if (host || meta == null) return;
+        if (myTeam == null) {
+            Sim tmp = new Sim(1L, Sim.Arena.of(0));
+            meta.buildMyTeam(tmp, 1);
+            myTeam = NetCodec.fromSim(tmp, 1);
+        }
+        send("TEAM " + NetCodec.encodeTeam(myTeam));
+        send("RDY");
+    }
+
     private void ensureTeamSent() {
         // Sent once, and retried on every tick while it has not gone out: a guest that reaches
         // READY before its profile is ready must not leave the host waiting forever.

@@ -113,8 +113,29 @@ public class MainActivity extends Activity {
     }
     void hideBars() { getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY | View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION); }
     @Override public void onWindowFocusChanged(boolean f) { super.onWindowFocusChanged(f); if (f) hideBars(); }
-    @Override protected void onResume() { super.onResume(); sfx.startMusic(); }
-    @Override protected void onPause() { super.onPause(); sfx.pauseMusic(); if (view != null) view.onPause2(); }
+    private final android.os.Handler away = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable awayTick = new Runnable() {
+        public void run() {
+            if (view != null) view.netTickAway();
+            away.postDelayed(this, 100);
+        }
+    };
+
+    @Override protected void onResume() {
+        super.onResume();
+        sfx.startMusic();
+        away.removeCallbacks(awayTick);
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        sfx.pauseMusic();
+        if (view != null) view.onPause2();
+        // the app is in the background: keep the online session ticking so a dropped socket
+        // comes back on its own instead of being found dead when the player returns
+        away.removeCallbacks(awayTick);
+        away.postDelayed(awayTick, 100);
+    }
     @Override protected void onDestroy() { super.onDestroy(); if (view != null) view.leaveOnline(); sfx.release(); }
     @Override public void onBackPressed() {
         if (view != null && view.screen == GameView.S_MATCH) { view.paused = true; return; }

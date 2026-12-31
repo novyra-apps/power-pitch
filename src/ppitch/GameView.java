@@ -1020,8 +1020,13 @@ public class GameView extends View {
     String onlineNotice = "";        // drawn as a thin line inside the lobby, never over the buttons
     int onlineCrest0 = 0, onlineCrest1 = 0;
 
+    /** The view the background service ticks, so a room stays alive while the app is away. */
+    static volatile GameView live;
+    static void onlineAwayTick() { GameView g = live; if (g != null) g.netTickAway(); }
+    boolean keepingRoom;
+
     final OnlineSession.Ui netUi = new OnlineSession.Ui() {
-        public void onStateChanged() { invalidate(); }
+        public void onStateChanged() { keepRoomAlive(); invalidate(); }
         public void onMatchStart(Sim s) {
             isOnlineMatch = true;
             mode = 99;
@@ -2155,8 +2160,10 @@ public class GameView extends View {
             button("إلغاء الغرفة", W / 2 - bw / 2, ry, bw, bh, CARD2, new Runnable() {
                 public void run() { click(new Runnable() { public void run() { if (net != null) net.leave(); } }); }
             });
+        } else if (!o.host && st == OnlineSession.WAITING && o.roomGone()) {
+            line("الغرفة انتهت على الخادم. اطلب من صاحبك كود جديد.", W / 2, ry - S2 * 0.034f, w * 0.88f, S2 * 0.025f, CANDY, Paint.Align.CENTER);
         } else if (!o.host && st == OnlineSession.WAITING && o.hostMissing()) {
-            line("صاحب الغرفة مش متصل. اطلب منه كود جديد.", W / 2, ry - S2 * 0.034f, w * 0.88f, S2 * 0.025f, CANDY, Paint.Align.CENTER);
+            line("صاحب الغرفة مش موصول هلق — بنستناه يرجع، الغرفة محفوظة دقيقة ونص.", W / 2, ry - S2 * 0.034f, w * 0.88f, S2 * 0.025f, GOLD, Paint.Align.CENTER);
         } else if (st == OnlineSession.CONNECTING) {
             line("لحظة...", W / 2, ry + bh * 0.60f, w * 0.6f, S2 * 0.030f, MUTED, Paint.Align.CENTER);
         } else if (st == OnlineSession.READY && o.host && !o.peerReady && o.peerSetupStalled()) {
@@ -2192,7 +2199,10 @@ public class GameView extends View {
         String relay = NetConfig.server(meta).replace("wss://", "").replace("ws://", "").replace("/ws", "");
         String diag = relay + " · " + (o.socketOpen() ? "متصل" : "منقطع")
                 + (o.lastServerLine.isEmpty() ? "" : " · " + o.lastServerLine);
-        line(diag, W / 2, y + h + S2 * 0.040f, w * 0.98f, S2 * 0.020f, MUTED, Paint.Align.CENTER);
+        float dh = S2 * 0.062f, dy = y + h + S2 * 0.018f;
+        p.setColor(0xE6141B22);
+        c.drawRoundRect(new android.graphics.RectF(M, dy, W - M, dy + dh), dh * 0.30f, dh * 0.30f, p);
+        line(diag, W / 2, dy + dh * 0.70f, w * 0.94f, S2 * 0.030f, 0xFFEAF2FF, Paint.Align.CENTER);
 
         button("لوحة الصدارة", rowX, by2, boardW, bh2, CARD2, new Runnable() {
             public void run() { click(new Runnable() { public void run() { openBoard(); } }); }
@@ -2327,6 +2337,9 @@ public class GameView extends View {
     }
 
     // ---------------- INPUT ----------------
+    @Override protected void onAttachedToWindow() { super.onAttachedToWindow(); live = this; }
+    @Override protected void onDetachedFromWindow() { if (live == this) live = null; super.onDetachedFromWindow(); }
+
     @Override public boolean onTouchEvent(MotionEvent e) {
         if (screen == S_SPLASH) {
             if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
@@ -2418,5 +2431,21 @@ public class GameView extends View {
     }
     // ---------------- lifecycle ----------------
     public void onPause2() { if (screen == S_MATCH && sim != null && !sim.over) paused = true; }
+
+    /**
+     * Keeps the online session alive while the app is in the background: the screen is not drawn,
+     * so nothing would drain the socket, answer the relay or retry a dropped connection. Cheap:
+     * one tick every tenth of a second, no drawing.
+     */
+    public void netTickAway() { if (net != null) net.tick(0.25f); }
+
+    /** A room that is open or being played keeps the process in the foreground. */
+    void keepRoomAlive() {
+        boolean want = net != null && (net.state == OnlineSession.WAITING || net.state == OnlineSession.READY
+                || net.state == OnlineSession.PLAYING || net.state == OnlineSession.CONNECTING);
+        if (want == keepingRoom) return;
+        keepingRoom = want;
+        if (want) NetKeepService.open(getContext()); else NetKeepService.close(getContext());
+    }
 }
 
