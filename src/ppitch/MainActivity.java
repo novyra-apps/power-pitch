@@ -68,6 +68,24 @@ public class MainActivity extends Activity {
         });
     }
 
+    /** Sends the room code wherever the player wants: WhatsApp, a message, anywhere. */
+    public void shareRoomCode(final String code) {
+        if (code == null || code.isEmpty()) return;
+        runOnUiThread(new Runnable() {
+            public void run() {
+                try {
+                    android.content.Intent send = new android.content.Intent(android.content.Intent.ACTION_SEND);
+                    send.setType("text/plain");
+                    send.putExtra(android.content.Intent.EXTRA_TEXT,
+                            "تعال نلعب هاتريك أونلاين — كود الغرفة: " + code);
+                    send.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(android.content.Intent.createChooser(send, "شارك كود الغرفة")
+                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (Exception ignored) { }
+            }
+        });
+    }
+
     /** The relay address, editable on the phone so a new server never needs a new build. */
     public void promptServerUrl(final GameView gv) {
         runOnUiThread(new Runnable() {

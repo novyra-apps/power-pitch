@@ -20,19 +20,20 @@ Written 1 Jan 2027, after the online lobby, reconnect and points work. Everythin
 - **Ninety seconds of silence mid-match** before a match is voided, so a phone on a train gets
   ninety seconds instead of twenty.
 
-## Still open — these are the ones that affect a real match
+## Done since (0.64)
+- **The guest's input delay is measured, not fixed.** The guest times its own inputs against the
+  host's acknowledgements and aims that many ticks ahead (4 to 24, from the smoothed round trip).
+  A fast link plays closer to real time; a slow one gets the room it needs. `OnlineDelayTest`.
+- **The pause menu only shows what works online**: sound, vibration and camera. The match speed
+  and length come from the relay and the menu says so instead of offering dead switches.
+- **The room code is the share button.** Tapping the code opens the phone's share sheet with a
+  ready message, so a first match no longer depends on reading six characters aloud.
+- **The lobby says the relay is waking up**, with a countdown, instead of sitting on
+  "connecting…" for half a minute after the free service has been asleep.
 
-1. **The guest's input delay is fixed at eight ticks (133 ms).** The host plays with none. On a
-   link with 100 ms round trip the guest feels its own moves late, and the two players are not
-   playing quite the same game. An adaptive delay (from the measured round trip) would even it out.
-   Deferred: it needs measurements from real networks.
-
-2. **The pause menu shows controls that do nothing online.** Game speed is ignored (the session
-   owns the clock) and the camera choice only affects the phone that changes it. Either hide them
-   online or say so.
-
-3. **No way to share the code.** The host reads six characters out loud. A share sheet or a
-   copy button would remove the most common way a first match fails.
+## Still open
+Nothing that blocks a match. Worth considering next: an in-match ping figure on the diagnostic
+line, and a "leave" confirmation that says the match will be counted as a loss.
 
 ## Deliberate choices, not bugs
 - Abilities are on online, and both seats open them after their own first goal.

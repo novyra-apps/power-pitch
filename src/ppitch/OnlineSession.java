@@ -40,7 +40,8 @@ public final class OnlineSession {
     static final long HOST_WAIT_MS = 95000;
 
     /** How far ahead of the host's tick the guest's input is aimed. 8 ticks = 133 ms. */
-    static final int INPUT_DELAY = 8;
+    static final int INPUT_DELAY = 8;          // until the link has been measured
+    static final int INPUT_DELAY_MIN = 4, INPUT_DELAY_MAX = 24;
     /** Fingerprints are compared this often, in ticks (60 ticks = one second). */
     static final int HASH_EVERY = 120;
     // The relay keeps a dropped seat for 90 s. Retrying for about two minutes covers that whole
@@ -122,12 +123,21 @@ public final class OnlineSession {
     private long peerMissingAt;
     /** While a guest is catching up after a reconnect, a lag is expected and is not a failed match. */
     private long resyncUntil;
+    /** Ticks the guest aims ahead of the host: measured from the round trip, never guessed. */
+    private int inputDelay = INPUT_DELAY;
+    private long rttAvg;
+    private final TreeMap<Integer, Long> sentAt = new TreeMap<Integer, Long>();
+
+    /** How far ahead of the host this phone is aiming, in ticks: what the screen can show. */
+    public int inputDelay() { return inputDelay; }
+    public long roundTripMs() { return rttAvg; }
     private long playStartedAt;
     private NetCodec.Snap snapA, snapB;
     private long snapAAt, snapBAt;
 
     private long reconnectLeft;
     private long nextReconnectAt;
+    private long connectAt;
 
     public void bind(Ui u, Meta m) { this.ui = u; this.meta = m; }
     public void bind(Ui u) { this.ui = u; }
@@ -200,6 +210,7 @@ public final class OnlineSession {
         myName = name == null ? "المستضيف" : name;
         url = serverUrl;
         state = CONNECTING;
+        connectAt = now();
         link = new RelayLink(url, null, true, myName);
         if (meta != null) ((RelayLink) link).setDevice(meta.deviceId());
         openLink();
@@ -214,6 +225,7 @@ public final class OnlineSession {
         askedCode = roomCode;
         url = serverUrl;
         state = CONNECTING;
+        connectAt = now();
         link = new RelayLink(url, roomCode, false, myName);
         if (meta != null) ((RelayLink) link).setDevice(meta.deviceId());
         openLink();
@@ -466,13 +478,15 @@ public final class OnlineSession {
 
         // 2. tell the host where our stick will be, a little ahead of its clock
         inputAcc += dt;
-        int target = peerTick < 0 ? 0 : peerTick + INPUT_DELAY;
+        int target = peerTick < 0 ? 0 : peerTick + inputDelay;
         if (inputAcc >= 1f / NetCodec.INPUT_HZ || target != lastSentTarget) {
             if (target != lastSentTarget || sinceSend >= 6) {
                 inputAcc = 0;
                 sinceSend = 0;
                 float rx = round2f(outMx), ry = round2f(outMy);
                 send("IN " + target + " " + round2(rx) + " " + round2(ry));
+                sentAt.put(target, now());
+                while (sentAt.size() > 240) sentAt.remove(sentAt.firstKey());
                 lastSentTarget = target;
             }
         }
@@ -836,6 +850,16 @@ public final class OnlineSession {
                 applied.put(t, new Ack(parseF(f[b + 1]), parseF(f[b + 2]), parseF(f[b + 3]),
                                        parseF(f[b + 4]), parseInt(f[b + 5]), parseInt(f[b + 6])));
                 if (t > peerTick) peerTick = t;
+                Long sent = sentAt.remove(t);
+                if (sent != null) {
+                    long rtt = now() - sent.longValue();
+                    if (rtt >= 0 && rtt < 4000) {
+                        rttAvg = rttAvg == 0 ? rtt : (rttAvg * 3 + rtt) / 4;
+                        // half the round trip is how late our input lands, plus two ticks of room
+                        int want = (int) Math.round(rttAvg / 2.0 / (NetCodec.TICK * 1000.0)) + 2;
+                        inputDelay = Math.max(INPUT_DELAY_MIN, Math.min(INPUT_DELAY_MAX, want));
+                    }
+                }
             }
             while (applied.size() > 600) applied.remove(applied.firstKey());
             return;
@@ -1001,7 +1025,11 @@ public final class OnlineSession {
         if (state == VOID) return problem.isEmpty() ? "المباراة أُلغيت" : problem;
         if (!problem.isEmpty() && (state == DEAD || reconnecting)) return problem;
         switch (state) {
-            case CONNECTING: return "جارٍ الاتصال بالخادم...";
+            case CONNECTING: {
+                long s = connectAt == 0 ? 0 : (now() - connectAt) / 1000;
+                if (s >= 3) return "الخادم عم يصحى من النوم… " + s + " ثانية";
+                return "جارٍ الاتصال بالخادم...";
+            }
             case WAITING: return host ? "غرفتك جاهزة، بانتظار صديقك يدخل بالكود" : "بانتظار بدء المباراة من المستضيف...";
             case READY: return host
                     ? (peerReady ? "الخصم معك، اضغط بدء المباراة" : "الخصم معك، بانتظار تجهيز فريقه...")

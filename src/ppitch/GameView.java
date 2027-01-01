@@ -1879,12 +1879,20 @@ public class GameView extends View {
         head("متوقف", cx + cw / 2, cy + S2 * 0.080f, cw * 0.5f, S2 * 0.054f, INK, Paint.Align.CENTER);
         line("المباراة متوقفة · عدّل ما بدك وبعدين استئنف", cx + cw / 2, cy + S2 * 0.114f, cw * 0.82f, S2 * 0.022f, MUTED, Paint.Align.CENTER);
         float rw = cw - S2 * 0.070f, rx = cx + S2 * 0.035f, rh = S2 * 0.078f, gap = S2 * 0.012f, y = cy + S2 * 0.146f;
-        chipRow("سرعة اللعب", Meta.SPEED_NAMES, meta.speed(), rx, y, rw, rh, 4);
-        chipRow("طول المباراة", new String[]{"دقيقة", "دقيقة ونصف", "دقيقتان", "ثلاث"}, lenIndex(meta.matchLen()), rx, y + (rh + gap), rw, rh, 5);
-        chipRow("الصوت", new String[]{"مفعّل", "متوقف"}, meta.music() ? 0 : 1, rx, y + 2 * (rh + gap), rw, rh, 6);
-        chipRow("الاهتزاز", new String[]{"مفعّل", "متوقف"}, meta.vib() ? 0 : 1, rx, y + 3 * (rh + gap), rw, rh, 7);
+        // online the relay owns the clock and the length, so those two switches would do nothing:
+        // showing them would only teach the player that the menu lies
+        int row = 0;
+        if (!isOnlineMatch) {
+            chipRow("سرعة اللعب", Meta.SPEED_NAMES, meta.speed(), rx, y + row * (rh + gap), rw, rh, 4); row++;
+            chipRow("طول المباراة", new String[]{"دقيقة", "دقيقة ونصف", "دقيقتان", "ثلاث"}, lenIndex(meta.matchLen()), rx, y + row * (rh + gap), rw, rh, 5); row++;
+        } else {
+            line("سرعة المباراة وطولها يجي بها الخادم", cx + cw / 2, y + rh * 0.55f, rw * 0.92f, S2 * 0.024f, MUTED, Paint.Align.CENTER);
+            row = 1;
+        }
+        chipRow("الصوت", new String[]{"مفعّل", "متوقف"}, meta.music() ? 0 : 1, rx, y + row * (rh + gap), rw, rh, 6); row++;
+        chipRow("الاهتزاز", new String[]{"مفعّل", "متوقف"}, meta.vib() ? 0 : 1, rx, y + row * (rh + gap), rw, rh, 7); row++;
         // camera: nine angles, so the row cycles instead of listing every one
-        float ry = y + 4 * (rh + gap);
+        float ry = y + row * (rh + gap);
         sticker(rx, ry, rw, rh, PAPER, S2 * 0.026f);
         head("الكاميرا", rx + rw - S2 * 0.024f, ry + rh * 0.63f, rw * 0.28f, rh * 0.30f, INK, Paint.Align.RIGHT);
         button(Meta.CAM_NAMES[meta.cam()], rx + S2 * 0.026f, ry + rh * 0.16f, rw * 0.56f, rh * 0.68f, GOLD, new Runnable() { public void run() { click(new Runnable() { public void run() { meta.cycleCam(); } }); } });
@@ -2137,10 +2145,16 @@ public class GameView extends View {
 
         boolean codeShown = !o.roomCode.isEmpty() && !pick && st != OnlineSession.DEAD;
         if (codeShown) {
-            line(o.host ? "كود الغرفة — أعطه لصاحبك" : "الغرفة اللي انضميت إلها", W / 2, y + S2 * 0.205f, w * 0.8f, S2 * 0.027f, MUTED, Paint.Align.CENTER);
+            line(o.host ? "كود الغرفة — اضغطه لتشاركه" : "الغرفة اللي انضميت إلها", W / 2, y + S2 * 0.205f, w * 0.8f, S2 * 0.027f, MUTED, Paint.Align.CENTER);
             float cw2 = S2 * 0.34f, ch2 = S2 * 0.092f;
             sticker(W / 2 - cw2 / 2, y + S2 * 0.222f, cw2, ch2, 0xFFFFF1CE, ch2 * 0.30f);
             num(o.roomCode, W / 2, y + S2 * 0.222f + ch2 * 0.74f, ch2 * 0.60f, INK, Paint.Align.CENTER);
+            final String codeToShare = o.roomCode;
+            btns.add(new Btn(new RectF(W / 2 - cw2 / 2, y + S2 * 0.222f, W / 2 + cw2 / 2, y + S2 * 0.222f + ch2), new Runnable() {
+                public void run() {
+                    if (getContext() instanceof MainActivity) ((MainActivity) getContext()).shareRoomCode(codeToShare);
+                }
+            }));
             if (!o.peerName.isEmpty()) {
                 line("الخصم: " + o.peerName, W / 2, y + S2 * 0.345f, w * 0.80f, S2 * 0.026f, MUTED, Paint.Align.CENTER);
             }
