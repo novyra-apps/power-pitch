@@ -27,7 +27,9 @@ import javax.net.ssl.SSLSocketFactory;
  */
 public final class RelayLink implements NetLink {
 
-    private static final int HANDSHAKE_TIMEOUT_MS = 45000;
+    // A free relay sleeps when nobody plays and can take the best part of a minute to wake and
+    // answer the upgrade; a shorter wait turns "asleep" into "the online mode is broken".
+    private static final int HANDSHAKE_TIMEOUT_MS = 90000;
     private static final int READ_TIMEOUT_MS = 0; // blocking read; the relay pings to prove liveness
 
     private final String url;

@@ -130,6 +130,9 @@ public final class OnlineSession {
 
     /** How far ahead of the host this phone is aiming, in ticks: what the screen can show. */
     public int inputDelay() { return inputDelay; }
+
+    /** How many times a first connection has been retried: what the test watches. */
+    public int connectTries() { return autoTries; }
     public long roundTripMs() { return rttAvg; }
     private long playStartedAt;
     private NetCodec.Snap snapA, snapB;
@@ -138,6 +141,9 @@ public final class OnlineSession {
     private long reconnectLeft;
     private long nextReconnectAt;
     private long connectAt;
+    /** How many times a first connection was retried before the screen admits the relay is down. */
+    private int autoTries;
+    private static final int AUTO_TRIES = 3;
 
     public void bind(Ui u, Meta m) { this.ui = u; this.meta = m; }
     public void bind(Ui u) { this.ui = u; }
@@ -211,6 +217,7 @@ public final class OnlineSession {
         url = serverUrl;
         state = CONNECTING;
         connectAt = now();
+        autoTries = 0;
         link = new RelayLink(url, null, true, myName);
         if (meta != null) ((RelayLink) link).setDevice(meta.deviceId());
         openLink();
@@ -226,6 +233,7 @@ public final class OnlineSession {
         url = serverUrl;
         state = CONNECTING;
         connectAt = now();
+        autoTries = 0;
         link = new RelayLink(url, roomCode, false, myName);
         if (meta != null) ((RelayLink) link).setDevice(meta.deviceId());
         openLink();
@@ -634,6 +642,8 @@ public final class OnlineSession {
             roomCode = code;
             joinedAt = now();
             lastHeardAt = now();
+            autoTries = 0;
+            if (problem.contains("الخادم ما رد") || problem.contains("انقطع الاتصال")) { problem = ""; notifyProblem(""); }
             if (!host && state == PLAYING) { resyncUntil = now() + 15000; send("RESYNC " + tick); }
             if (state == CONNECTING) state = WAITING;
             if (reconnecting) {
@@ -709,6 +719,17 @@ public final class OnlineSession {
                 reconnectLeft = RECONNECT_TRIES;
                 nextReconnectAt = now() + RECONNECT_GAP_MS;
                 problem = "انقطع الاتصال، جارٍ إعادة المحاولة...";
+                notifyProblem(problem);
+                notifyState();
+                return;
+            }
+            // The relay may only be asleep: try again a couple of times before saying it is down.
+            if ((state == CONNECTING || state == WAITING) && link != null && autoTries < AUTO_TRIES) {
+                autoTries++;
+                reconnecting = true;
+                reconnectLeft = 1;
+                nextReconnectAt = now() + 3000;
+                problem = "الخادم ما رد بعد — عم نجرّب مرة تانية… (" + autoTries + "/" + AUTO_TRIES + ")";
                 notifyProblem(problem);
                 notifyState();
                 return;

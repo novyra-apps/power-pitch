@@ -31,6 +31,15 @@ Written 1 Jan 2027, after the online lobby, reconnect and points work. Everythin
 - **The lobby says the relay is waking up**, with a countdown, instead of sitting on
   "connecting…" for half a minute after the free service has been asleep.
 
+## The relay sleeps (2 Jan 2027)
+Render's free plan sleeps a service after ~15 minutes without a request. The first player of the
+day then waits 30-60 s for it to wake, and with a 45 s handshake timeout and no retry that read as
+"the online mode does not work". The client now waits 90 s and retries a first
+connection three times (`OnlineColdStartTest` proves it). Keeping the relay awake from outside
+needs a scheduled request every ten minutes: the GitHub token used for pushes has no `workflow`
+scope, so the workflow file cannot be added from here — either the token gets that scope, or the
+ping lives on a cron the account already owns (a Cloudflare Worker on a schedule would do).
+
 ## Still open
 Nothing that blocks a match. Worth considering next: an in-match ping figure on the diagnostic
 line, and a "leave" confirmation that says the match will be counted as a loss.
